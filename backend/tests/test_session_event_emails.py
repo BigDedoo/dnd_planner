@@ -23,6 +23,9 @@ from backend.models import (
     User,
 )
 from backend.session_event_emails import (
+    EVENT_EMAIL_CHANGE_LIMIT,
+    EVENT_EMAIL_CHANGE_WINDOW_SECONDS,
+    SessionEmailRateLimiter,
     enqueue_session_event_emails,
     event_email_content,
     process_session_event_emails,
@@ -191,6 +194,105 @@ def test_changed_only_for_meaningful_fields_and_cancel_once(
         assert len(rows) == 3
         assert rows[-1].kind == SessionNotificationKind.CANCELLED
         assert "has been cancelled" in rows[-1].body
+
+
+def test_too_many_emailing_changes_are_refused_without_saving(
+    lifecycle_engine, export_client
+):
+    ids = seed_personal_data(lifecycle_engine, owner=True)
+    now = [0.0]
+    export_client.app.state.session_email_rate_limiter = SessionEmailRateLimiter(
+        limit=3, clock=lambda: now[0]
+    )
+    url = f"/api/groups/{ids['group']}/confirmed-sessions/{DAY}"
+
+    def patch(**details):
+        return export_client.patch(url, headers=HEADERS, json=details)
+
+    def saved():
+        with Session(lifecycle_engine) as session:
+            event = session.scalar(
+                sa.select(ConfirmedSession).where(
+                    ConfirmedSession.group_id == ids["group"],
+                    ConfirmedSession.day == date.fromisoformat(DAY),
+                )
+            )
+            return event.title, event.notes, event.cancelled_at, len(_outbox(session))
+
+    assert _create(export_client, ids["group"]).status_code == 200
+    # Idempotent requests and note edits send nothing, so they do not count.
+    for number in range(10):
+        assert _create(export_client, ids["group"]).status_code == 200
+        assert patch(notes=f"Note {number}").status_code == 200
+    assert patch(title="Second").status_code == 200
+    assert patch(title="Third").status_code == 200
+    assert saved() == ("Third", "Note 9", None, 3)
+
+    refused = [
+        patch(title="Fourth", notes="Lost"),
+        export_client.delete(url, headers=HEADERS),
+        export_client.put(
+            f"/api/groups/{ids['group']}/confirmed-sessions/2026-10-07",
+            headers=HEADERS,
+        ),
+    ]
+    for response in refused:
+        assert response.status_code == 429
+        assert "try again later" in response.json()["detail"]
+    assert saved() == ("Third", "Note 9", None, 3)
+    with Session(lifecycle_engine) as session:
+        assert (
+            session.scalar(
+                sa.select(ConfirmedSession).where(
+                    ConfirmedSession.day == date(2026, 10, 7)
+                )
+            )
+            is None
+        )
+    assert patch(notes="Still editable").status_code == 200
+
+    now[0] += EVENT_EMAIL_CHANGE_WINDOW_SECONDS
+    assert export_client.delete(url, headers=HEADERS).status_code == 200
+    assert saved()[3] == 4
+    assert _create(export_client, ids["group"]).status_code == 200
+    assert saved()[3] == 5
+
+
+def test_changes_that_email_nobody_are_not_limited(lifecycle_engine, export_client):
+    ids = seed_personal_data(lifecycle_engine, owner=True)
+    with Session(lifecycle_engine) as session:
+        session.get(User, ids["other"]).important_session_emails_enabled = False
+        session.commit()
+    export_client.app.state.session_email_rate_limiter = SessionEmailRateLimiter(
+        limit=0
+    )
+    assert _create(export_client, ids["group"]).status_code == 200
+    assert (
+        export_client.delete(
+            f"/api/groups/{ids['group']}/confirmed-sessions/{DAY}", headers=HEADERS
+        ).status_code
+        == 200
+    )
+
+
+def test_email_limit_applies_to_each_group_and_each_person():
+    now = [0.0]
+    limiter = SessionEmailRateLimiter(clock=lambda: now[0])
+    group, other_group, person, other_person = (uuid.uuid4() for _ in range(4))
+    for _ in range(EVENT_EMAIL_CHANGE_LIMIT):
+        assert limiter.try_acquire(group, person)
+        now[0] += 1
+    # Neither switching group nor sharing the group with someone avoids it.
+    assert not limiter.try_acquire(group, person)
+    assert not limiter.try_acquire(other_group, person)
+    assert not limiter.try_acquire(group, other_person)
+    # Refused attempts used up nothing for the other group or person.
+    for _ in range(EVENT_EMAIL_CHANGE_LIMIT):
+        assert limiter.try_acquire(other_group, other_person)
+    # The window rolls: one early change expires, one new change fits.
+    now[0] = EVENT_EMAIL_CHANGE_WINDOW_SECONDS
+    assert limiter.try_acquire(group, person)
+    assert not limiter.try_acquire(group, person)
 
 
 def test_rollback_removes_event_and_outbox(lifecycle_engine):

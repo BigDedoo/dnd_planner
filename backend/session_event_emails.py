@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+import time
 import uuid
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
@@ -33,6 +36,39 @@ EVENT_KINDS = frozenset(
         SessionNotificationKind.CANCELLED,
     }
 )
+
+
+# Session changes that email other members, allowed per group and per person.
+EVENT_EMAIL_CHANGE_LIMIT = 30
+EVENT_EMAIL_CHANGE_WINDOW_SECONDS = 3600
+
+
+class SessionEmailRateLimiter:
+    """Bound email-triggering changes in one process, like invite attempts."""
+
+    def __init__(
+        self,
+        limit: int = EVENT_EMAIL_CHANGE_LIMIT,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._limit = limit
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._changes: dict[uuid.UUID, deque[float]] = defaultdict(deque)
+
+    def try_acquire(self, *keys: uuid.UUID) -> bool:
+        """Count one change against every key, or against none if any is full."""
+        with self._lock:
+            now = self._clock()
+            histories = [self._changes[key] for key in keys]
+            for history in histories:
+                while history and history[0] <= now - EVENT_EMAIL_CHANGE_WINDOW_SECONDS:
+                    history.popleft()
+            if any(len(history) >= self._limit for history in histories):
+                return False
+            for history in histories:
+                history.append(now)
+            return True
 
 
 def session_details_snapshot(

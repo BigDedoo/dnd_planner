@@ -369,6 +369,15 @@ export async function updateOwnGroupNickname(
     return res.json();
 }
 
+/** The change was refused, and nothing was saved, because of a rate limit. */
+export class TooManyChangesError extends Error {}
+
+async function sessionMutationError(res: Response, fallback: string): Promise<never> {
+    if (res.status !== 429) return groupMutationError(res, fallback);
+    const body = await res.json().catch(() => null);
+    throw new TooManyChangesError(body?.detail || "Too many session changes. Please try again later.");
+}
+
 async function groupMutationError(res: Response, fallback: string): Promise<never> {
     const body = await res.json().catch(() => null);
     if (Array.isArray(body?.detail)) {
@@ -586,7 +595,7 @@ export async function confirmGroupSession(
         headers,
         body: details ? JSON.stringify(details) : undefined,
     });
-    if (!res.ok) throw new Error("Failed to confirm session");
+    if (!res.ok) return sessionMutationError(res, "Failed to confirm session");
     return res.json();
 }
 
@@ -603,7 +612,7 @@ export async function updateGroupSession(
         headers,
         body: JSON.stringify(details),
     });
-    if (!res.ok) return groupMutationError(res, "Failed to update session");
+    if (!res.ok) return sessionMutationError(res, "Failed to update session");
     return res.json();
 }
 
@@ -637,7 +646,7 @@ export async function cancelGroupSession(
         method: "DELETE",
         headers,
     });
-    if (!res.ok) throw new Error("Failed to cancel confirmed session");
+    if (!res.ok) return sessionMutationError(res, "Failed to cancel confirmed session");
     return res.json();
 }
 

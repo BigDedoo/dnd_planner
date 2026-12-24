@@ -7,6 +7,10 @@ Notifications switch defaults to On and controls all three; it is independent
 of the personal reminder choice and RSVP. Recipient eligibility and current
 `Account.email` are checked again at send time.
 
+Changes that email someone are limited to 30 per hour for each group and for
+each person making them. Beyond that the API returns 429 and leaves the session
+unchanged. Counters live in the backend process and reset when it restarts.
+
 The migration creates an **empty** `session_event_email_outbox`; historical
 `session_notification_deliveries` are logging-only and are never replayed.
 Session mutations insert outbox rows in their own PostgreSQL transaction and

@@ -116,11 +116,11 @@ export default function GroupSettingsPage({
     };
 
     const handleRemove = (member: GroupMember) => {
-        if (!window.confirm(`Remove ${member.display_name} from ${group?.name}?`)) return;
+        if (!window.confirm(`Remove ${member.display_name} from ${group?.name}? The group's current invite code will stop working, so they can't use it to rejoin.`)) return;
         void perform(async () => {
             const token = await getToken();
             await removeGroupMember(groupId, member.id, token);
-        }, `${member.display_name} was removed from the group.`);
+        }, `${member.display_name} was removed from the group. The previous invite code no longer works.`);
     };
 
     const handleLeave = () => {

@@ -15,6 +15,7 @@ import {
     confirmGroupSession,
     cancelGroupSession,
     updateGroupSession,
+    TooManyChangesError,
     updateOwnSessionRsvp,
     fetchOnboardingStatus,
     updateGroupAvailability,
@@ -380,7 +381,8 @@ export default function GroupWorkspacePage({
             replaceSession(updated);
         } catch (err) {
             console.error("Failed to save session:", err);
-            setError("Could not save the scheduled session.");
+            if (err instanceof TooManyChangesError) setSessionTimeError(err.message);
+            else setError("Could not save the scheduled session.");
         } finally {
             setIsConfirmationUpdating(false);
         }
@@ -391,6 +393,7 @@ export default function GroupWorkspacePage({
         const dateStr = format(targetDate, "yyyy-MM-dd");
         const existing = confirmedSessions.find((session) => session.day === dateStr);
         if (!existing || !window.confirm("Cancel this scheduled session?")) return;
+        setSessionTimeError(null);
         try {
             setIsConfirmationUpdating(true);
             const token = await getToken();
@@ -399,7 +402,8 @@ export default function GroupWorkspacePage({
             setMyConfirmedSessions((sessions) => sessions.filter((session) => session.id !== existing.id));
         } catch (err) {
             console.error("Failed to cancel session:", err);
-            setError("Could not cancel the scheduled session.");
+            if (err instanceof TooManyChangesError) setSessionTimeError(err.message);
+            else setError("Could not cancel the scheduled session.");
         } finally {
             setIsConfirmationUpdating(false);
         }
