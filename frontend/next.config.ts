@@ -7,6 +7,9 @@ const apiUpstreamUrl = (
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // The app never uses next/image. This makes the public /_next/image endpoint
+  // return 404 instead of exposing native image decoders to anonymous requests.
+  images: { unoptimized: true },
   // The public Terms page shares its versioned document with the backend.
   turbopack: { root: path.resolve(__dirname, "..") },
   // Clerk's supported SDK opt-out, applied to client and Next server bundles.
