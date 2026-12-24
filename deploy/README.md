@@ -71,3 +71,19 @@ never downgrades or restores the database automatically and instead stops with
 a manual-intervention report containing the release SHAs, backup path, and
 before/after revisions. Production secrets are read only from the existing
 root-owned files and are never printed.
+
+After a successful deployment, `deploy/prune_releases.sh` deletes old
+application images. It keeps the live release and the two before it for a quick
+rollback, and trims the Docker build cache to 3 GB. It only deletes releases in
+Git history, which can be rebuilt, and never touches volumes, database backups
+or other images. A failed cleanup prints a warning and does not fail the
+deployment.
+
+`/usr/local/sbin/dnd-deploy` is a copy of `deploy/deploy_master.sh`, and a
+deployment does not update it. After changing that script, install it on the VPS
+once the change is on `master` and the checkout there is up to date:
+
+```bash
+sudo install -o root -g root -m 0755 \
+    /opt/apps/dnd-planner/source/deploy/deploy_master.sh /usr/local/sbin/dnd-deploy
+```

@@ -67,6 +67,12 @@ jobs:
           bash -n deploy/tests/test_backup_heartbeats.sh
           bash deploy/tests/test_backup_heartbeats.sh
 
+      - name: Check deployment script and old release cleanup
+        run: |
+          bash -n deploy/deploy_master.sh
+          bash -n deploy/prune_releases.sh
+          bash deploy/tests/test_prune_releases.sh
+
       - name: Reject checked-in database artifacts
         run: |
           if git ls-files | grep -E '\.(db|sqlite|sqlite3)$'; then
