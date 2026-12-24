@@ -47,6 +47,7 @@ from .group_service import (
     OwnerInvariantError,
     delete_group,
     remove_member,
+    revoke_active_invite,
     transfer_ownership,
 )
 from .invites import (
@@ -74,7 +75,11 @@ from .models import (
     User,
 )
 from .notifications import REMINDER_CHOICES
-from .session_event_emails import enqueue_session_event_emails, session_details_snapshot
+from .session_event_emails import (
+    SessionEmailRateLimiter,
+    enqueue_session_event_emails,
+    session_details_snapshot,
+)
 from .session_time import session_utc_range, validate_timezone
 from .terms import CURRENT_TERMS_VERSION, TermsAcceptance, TermsStatus, terms_status
 
@@ -514,6 +519,36 @@ def _session_instants(
 def _lock_session_group(session: Session, group: Group) -> None:
     # Serialize timezone edits and session writes, then refresh the zone read by auth.
     session.refresh(group, with_for_update=True)
+
+
+def _queue_session_emails(
+    request: Request,
+    session: Session,
+    *,
+    event: ConfirmedSession,
+    group: Group,
+    kind: SessionNotificationKind,
+    actor_user_id: uuid.UUID,
+    before: tuple[str | None, object, int | None] | None = None,
+) -> None:
+    """Queue emails, or undo the whole change if it would exceed the limit."""
+    limiter: SessionEmailRateLimiter = request.app.state.session_email_rate_limiter
+    queued = enqueue_session_event_emails(
+        session,
+        event=event,
+        group=group,
+        kind=kind,
+        actor_user_id=actor_user_id,
+        before=before,
+    )
+    if queued and not limiter.try_acquire(group.id, actor_user_id):
+        session.rollback()
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                "Too many session changes in the past hour. Please try again later."
+            ),
+        )
 
 
 def _apply_session_details(
@@ -1213,6 +1248,8 @@ def remove_group_member(
         )
     try:
         remove_member(session, group_id=group_id, user_id=member_user_id)
+        # The code is shared by the whole group, so the removed member may know it.
+        revoke_active_invite(session, group_id=group_id)
         session.commit()
     except OwnerInvariantError as exc:
         session.rollback()
@@ -1537,7 +1574,8 @@ def confirm_group_session(
             _apply_session_details(existing, details)
         _session_instants(existing, group.timezone)
         session.flush()
-        enqueue_session_event_emails(
+        _queue_session_emails(
+            request,
             session,
             event=existing,
             group=group,
@@ -1576,7 +1614,8 @@ def confirm_group_session(
         )
     # Only a competing session insert is idempotent. An outbox/commit failure
     # must abort the mutation rather than silently acknowledge lost email work.
-    enqueue_session_event_emails(
+    _queue_session_emails(
+        request,
         session,
         event=confirmed_session,
         group=group,
@@ -1632,7 +1671,8 @@ def update_group_session(
     confirmed_session.updated_at = datetime.now(timezone.utc)
     session.flush()
     if changed:
-        enqueue_session_event_emails(
+        _queue_session_emails(
+            request,
             session,
             event=confirmed_session,
             group=group,
@@ -1729,7 +1769,8 @@ def cancel_group_session(
     confirmed_session.cancelled_by_user_id = user.id
     confirmed_session.updated_at = now
     session.flush()
-    enqueue_session_event_emails(
+    _queue_session_emails(
+        request,
         session,
         event=confirmed_session,
         group=group,
@@ -1936,6 +1977,7 @@ def create_app(
     application = FastAPI(lifespan=lifespan)
     application.state.settings = runtime_settings
     application.state.invite_join_rate_limiter = invite_join_rate_limiter
+    application.state.session_email_rate_limiter = SessionEmailRateLimiter()
     application.add_middleware(
         CORSMiddleware,
         allow_origins=runtime_settings.cors_allowed_origins,

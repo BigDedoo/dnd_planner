@@ -1115,6 +1115,84 @@ def test_operator_link_account_to_user(
     session.close()
 
 
+@pytest.mark.parametrize("departure", ["removed", "left"])
+def test_removed_member_cannot_rejoin_with_the_old_invite(
+    client: TestClient,
+    mock_authenticator: MockRequestAuthenticator,
+    departure: str,
+) -> None:
+    headers = {}
+    user_ids = {}
+    for name in ("owner", "member", "newcomer"):
+        mock_authenticator.add_session(f"{name}-token", f"{name}-subject")
+        headers[name] = {"Authorization": f"Bearer {name}-token"}
+        onboarded = client.post(
+            "/api/onboarding",
+            json={"display_name": name.title()},
+            headers=headers[name],
+        )
+        assert onboarded.status_code == 201
+        user_ids[name] = onboarded.json()["user_id"]
+
+    def new_group() -> tuple[str, str]:
+        group_id = client.post(
+            "/api/groups",
+            json={"name": "The Keep"},
+            headers=headers["owner"],
+        ).json()["id"]
+        return group_id, new_code(group_id)
+
+    def new_code(group_id: str) -> str:
+        created = client.post(
+            f"/api/groups/{group_id}/invite", headers=headers["owner"]
+        )
+        assert created.status_code == 200
+        return created.json()["code"]
+
+    def join(name: str, code: str) -> int:
+        return client.post(
+            "/api/groups/join", json={"code": code}, headers=headers[name]
+        ).status_code
+
+    group_id, code = new_group()
+    _, unrelated_code = new_group()
+    assert join("member", code) == 200
+
+    if departure == "left":
+        # Leaving is voluntary, so the group's code keeps working for everyone.
+        assert (
+            client.post(
+                f"/api/groups/{group_id}/leave", headers=headers["member"]
+            ).status_code
+            == 200
+        )
+        assert join("newcomer", code) == 200
+        return
+
+    # A refused removal leaves the code alone.
+    assert (
+        client.delete(
+            f"/api/groups/{group_id}/members/{uuid.uuid4()}", headers=headers["owner"]
+        ).status_code
+        == 404
+    )
+    assert join("newcomer", code) == 200
+
+    assert (
+        client.delete(
+            f"/api/groups/{group_id}/members/{user_ids['member']}",
+            headers=headers["owner"],
+        ).status_code
+        == 200
+    )
+    assert join("member", code) == 404
+    status = client.get(f"/api/groups/{group_id}/invite", headers=headers["owner"])
+    assert status.json()["active"] is False
+    assert join("member", unrelated_code) == 200
+    # The owner can let people in again, including the removed member, with a new code.
+    assert join("member", new_code(group_id)) == 200
+
+
 def test_group_management_permissions_and_invariants(
     client: TestClient,
     mock_authenticator: MockRequestAuthenticator,

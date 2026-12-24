@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -156,6 +157,16 @@ def remove_member(
     session.delete(membership)
     session.flush()
     _verify_exactly_one_owner(session, group_id)
+
+
+def revoke_active_invite(session: Session, *, group_id: uuid.UUID) -> None:
+    """Retire the reusable code, for example so a removed member cannot rejoin."""
+    _require_transaction(session)
+    session.execute(
+        sa.update(GroupInvite)
+        .where(GroupInvite.group_id == group_id, GroupInvite.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(timezone.utc))
+    )
 
 
 def delete_group(session: Session, *, group_id: uuid.UUID) -> None:

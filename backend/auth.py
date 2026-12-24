@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
+import jwt
 from clerk_backend_api.security import authenticate_request
 from clerk_backend_api.security.types import (
     AuthenticateRequestOptions,
@@ -18,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .clerk_keys import ClerkSigningKeys
 from .clerk_profile import (
     ClerkProfileClient,
     ClerkSDKProfileClient,
@@ -68,8 +70,22 @@ class ClerkSDKRequestAuthenticator:
     def __init__(
         self,
         authenticate_request_fn: ClerkAuthenticateRequest = authenticate_request,
+        signing_keys: ClerkSigningKeys | None = None,
     ) -> None:
         self._authenticate_request = authenticate_request_fn
+        self._signing_keys = signing_keys or ClerkSigningKeys()
+
+    def _signing_key(self, request: Request, secret_key: str) -> str:
+        """Pick the public key a token names. The SDK still verifies the token."""
+        token = request.headers.get("Authorization", "").rpartition(" ")[2]
+        try:
+            key_id = jwt.get_unverified_header(token).get("kid")
+        except Exception as exc:
+            raise ClerkAuthenticationError("malformed_token") from exc
+        key = self._signing_keys.get(key_id, secret_key) if key_id else None
+        if key is None:
+            raise ClerkAuthenticationError("unknown_signing_key")
+        return key
 
     def authenticate(
         self,
@@ -82,8 +98,9 @@ class ClerkSDKRequestAuthenticator:
         if not app_settings.clerk_authorized_parties:
             raise ClerkAuthenticationError("configuration_missing_authorized_parties")
 
+        # With jwt_key the SDK verifies locally and never calls Clerk itself.
         options = AuthenticateRequestOptions(
-            secret_key=secret.get_secret_value(),
+            jwt_key=self._signing_key(request, secret.get_secret_value()),
             authorized_parties=list(app_settings.clerk_authorized_parties),
             accepts_token=[TokenType.SESSION_TOKEN.value],
         )
