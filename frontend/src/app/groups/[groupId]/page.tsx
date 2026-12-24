@@ -36,7 +36,7 @@ import { otherGroupConfirmedSessionsForDay } from "@/lib/confirmedSessions";
 import { bestDateReason, rankBestDates } from "@/lib/bestDates";
 import { googleCalendarUrl } from "@/lib/calendarExport";
 import { availabilityFillRateStyle } from "@/lib/availabilityDisplay";
-import { availabilitySaveFeedback, confirmedAvailabilityModeChange } from "@/lib/availabilityMode";
+import { confirmedAvailabilityModeChange } from "@/lib/availabilityMode";
 import {
     format,
     addMonths,
@@ -124,16 +124,9 @@ export default function GroupWorkspacePage({
     const [isNicknameUpdating, setIsNicknameUpdating] = useState(false);
     const [nicknameError, setNicknameError] = useState<string | null>(null);
     const [isNicknameEditing, setIsNicknameEditing] = useState(false);
-    const [availabilityMessage, setAvailabilityMessage] = useState<string | null>(null);
     const [failedAvailabilityChange, setFailedAvailabilityChange] = useState<{ day: string; status: string | null } | null>(null);
     const [mobileSelectionRequest, setMobileSelectionRequest] = useState(0);
     const selectedDaySectionRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        if (!availabilityMessage || failedAvailabilityChange) return;
-        const timer = window.setTimeout(() => setAvailabilityMessage(null), 3500);
-        return () => window.clearTimeout(timer);
-    }, [availabilityMessage, failedAvailabilityChange]);
 
     useEffect(() => {
         if (!modeNotice) return;
@@ -250,7 +243,6 @@ export default function GroupWorkspacePage({
         } else {
             setAvailabilityWarning(null);
         }
-        setAvailabilityMessage(null);
         setFailedAvailabilityChange(null);
         const optimistic = availability.filter(
             (a) => !(a.date === dateStr && (a.user_id === groupDetail.current_user_id || a.user_name === currentUserName))
@@ -271,15 +263,11 @@ export default function GroupWorkspacePage({
             setIsUpdating(true);
             const token = await getToken();
             await updateGroupAvailability(groupId, dateStr, nextStatus, token);
-            setAvailabilityMessage(availabilitySaveFeedback(
-                format(targetDate, "MMMM d"), groupDetail.current_user_availability_mode, groupDetail.name
-            ));
             return true;
         } catch (err) {
             console.error("Failed to update availability:", err);
             setAvailability(availability);
             setFailedAvailabilityChange({ day: dateStr, status: nextStatus });
-            setAvailabilityMessage("Your availability was not saved. The calendar was restored.");
             return false;
         } finally {
             setIsUpdating(false);
@@ -328,7 +316,6 @@ export default function GroupWorkspacePage({
                 current_user_separate_availability_initialized: detail.current_user_separate_availability_initialized || next === "separate",
             } : detail);
             setAvailability([]);
-            setAvailabilityMessage(null);
             setFailedAvailabilityChange(null);
             setModeNotice(next === "separate"
                 ? `This group availability enabled for ${groupDetail.name}.`
@@ -843,7 +830,7 @@ export default function GroupWorkspacePage({
                                     </p>
                                 )}
 
-                                {(availabilityMessage || failedAvailabilityChange) && <p role={failedAvailabilityChange ? "alert" : "status"} className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>{availabilityMessage || "Your availability was not saved."}</span>{failedAvailabilityChange && !isUpdating && <button onClick={() => void handleRetryAvailability()} className="font-bold text-rose-200">Retry</button>}</p>}
+                                {failedAvailabilityChange && <p role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>Your availability was not saved. The calendar was restored.</span>{!isUpdating && <button onClick={() => void handleRetryAvailability()} className="font-bold text-rose-200">Retry</button>}</p>}
 
                                 {/* Month Days Grid */}
                                 <div className="mb-2 grid grid-cols-7 gap-1 sm:gap-2">
