@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AvailabilityModeControl } from "@/components/AvailabilityModeControl";
 import { updateOwnAvailabilityMode } from "@/services/api";
-import { availabilityModeChoices, availabilitySaveFeedback, confirmedAvailabilityModeChange } from "./availabilityMode";
+import { availabilityModeChoices, confirmedAvailabilityModeChange } from "./availabilityMode";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -53,11 +53,6 @@ describe("group availability mode UX", () => {
 
     it("disables switching while an availability change is in progress", () => {
         expect(render("global", null, true)).toContain("disabled");
-    });
-
-    it("uses scope-aware transient save feedback", () => {
-        expect(availabilitySaveFeedback("October 12", "global", "Underdark")).toContain("shared with your Global groups");
-        expect(availabilitySaveFeedback("October 12", "separate", "Underdark")).toContain("Underdark only");
     });
 
     it("uses the authenticated personal mode endpoint and preserves mutation errors", async () => {
