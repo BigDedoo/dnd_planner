@@ -52,6 +52,10 @@ for (const path of [...assets, '/file.svg']) {
     assert.ok(!asset.headers.get('content-type')?.includes('text/html'), `${path} must be an asset`);
     assert.ok((await asset.arrayBuffer()).byteLength > 0, `${path} must not be empty`);
 }
+const optimizer = await fetch(`${origin}/_next/image?url=%2Ffile.svg&w=64&q=75`, {
+    signal: AbortSignal.timeout(5000),
+});
+assert.equal(optimizer.status, 404, 'the unused image optimizer must stay disabled');
 await delay(5000);
 assert.equal((await fetch(`${origin}/terms`, { signal: AbortSignal.timeout(5000) })).status, 200);
 console.log(`/terms: 200; ${assets.length} static assets + public SVG: 200; server remains reachable`);
