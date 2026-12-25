@@ -52,6 +52,12 @@ export function dayCounts(entries: Availability[], day: string): DayCounts {
     };
 }
 
+/** How full a day is, from 1 (few people) to 5 (everyone or nearly), or null when nobody is available. */
+export function availabilityLevel(available: number, memberCount: number): number | null {
+    if (available <= 0 || memberCount <= 0) return null;
+    return Math.min(5, Math.ceil((available * 5) / memberCount));
+}
+
 export function memberAnswer(entries: Availability[], member: GroupMember, day: string): AvailabilityAnswer {
     return entries.find((entry) => entry.date === day && entry.user_id === member.id)?.status ?? null;
 }

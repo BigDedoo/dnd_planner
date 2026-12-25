@@ -331,6 +331,16 @@ button.month-name:hover {
   font-size: 12px;
 }
 
+.day-count[data-level="1"] { --level: var(--level-1); }
+.day-count[data-level="2"] { --level: var(--level-2); }
+.day-count[data-level="3"] { --level: var(--level-3); }
+.day-count[data-level="4"] { --level: var(--level-4); }
+.day-count[data-level="5"] { --level: var(--level-5); }
+
+.day-count[data-level] {
+  color: var(--level);
+}
+
 .day-count > :last-child {
   min-width: 22px;
   text-align: right;
@@ -351,7 +361,7 @@ button.month-name:hover {
 }
 
 .day-bar i[data-filled] {
-  background: var(--good);
+  background: var(--level);
 }
 
 .legend {

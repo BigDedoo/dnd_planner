@@ -20,6 +20,12 @@
   --warn-soft: #453723;
   --bad: #ffa4a6;
   --bad-soft: #462733;
+  /* How many people are available on a day, from few to everyone. */
+  --level-1: #ff9095;
+  --level-2: #ffac6b;
+  --level-3: #f8dc6e;
+  --level-4: #b9e07a;
+  --level-5: #5fdcae;
   --focus: #78dafe;
   --today: #93cdfb;
   --radius: 16px;
@@ -60,6 +66,11 @@
   --warn-soft: #ffebbe;
   --bad: #9f303a;
   --bad-soft: #ffe6e8;
+  --level-1: #b52a38;
+  --level-2: #b04a00;
+  --level-3: #866000;
+  --level-4: #4f7010;
+  --level-5: #0d6b4e;
   --focus: #0070cd;
   --today: #115d99;
 }

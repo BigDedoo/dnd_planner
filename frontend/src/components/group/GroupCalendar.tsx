@@ -3,7 +3,7 @@ import { CalendarDays, ExternalLink, Users } from "lucide-react";
 
 import { ToneSign } from "@/components/Choices";
 import { MonthBar } from "@/components/group/MonthBar";
-import { answerLabel, answerTone, type DayCounts } from "@/lib/answers";
+import { answerLabel, answerTone, availabilityLevel, type DayCounts } from "@/lib/answers";
 import type { AvailabilityAnswer } from "@/lib/availabilityQueue";
 import { nextAnswer } from "@/lib/ownAvailability";
 import { longDay } from "@/lib/sessionDisplay";
@@ -118,10 +118,10 @@ function DayCell({ day, info, memberCount, isToday, isSelected, onSelect, onAnsw
                     <span>{session ?? "Other group"}</span>
                 </span>
             )}
-            <span aria-hidden="true" className="day-count">
+            <span aria-hidden="true" data-level={availabilityLevel(counts.available, memberCount) ?? undefined} className="day-count">
                 {memberCount <= MAX_PIECES
                     ? <span className="day-bar">{Array.from({ length: memberCount }, (_, index) => <i key={index} data-filled={index < counts.available || undefined} />)}</span>
-                    : <span className="day-bar"><i style={{ background: `linear-gradient(90deg, var(--good) ${(counts.available / memberCount) * 100}%, var(--line) 0)` }} /></span>}
+                    : <span className="day-bar"><i style={{ background: `linear-gradient(90deg, var(--level, var(--line)) ${(counts.available / memberCount) * 100}%, var(--line) 0)` }} /></span>}
                 <span>{counts.available > 0 ? `${counts.available}/${memberCount}` : counts.maybe > 0 ? `${counts.maybe} ?` : "–"}</span>
             </span>
         </div>
