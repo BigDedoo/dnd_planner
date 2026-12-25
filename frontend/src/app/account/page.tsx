@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { AppPage } from "@/components/AppShell";
+import { Heart } from "lucide-react";
+import { AppPage, SurfacePanel } from "@/components/AppShell";
 import AccountDataView from "@/components/AccountDataView";
 import MembershipSettings, { type CheckoutReturn } from "@/components/MembershipSettings";
 import SessionReminderSettings from "@/components/SessionReminderSettings";
@@ -61,7 +62,12 @@ export default function AccountPage() {
             {!data && !error && <><p role="status" className="sr-only">Loading account…</p><div className="skeleton h-[420px]" /></>}
             <div className="grid gap-5">
                 {data && membershipError && <p role="alert" data-tone="bad" className="message">Your membership could not be loaded. Please refresh the page.</p>}
-                {data && membership?.billing_enabled && <MembershipSettings initial={membership} getToken={getToken} checkoutReturn={checkoutReturn} />}
+                {data && membership?.billing_enabled && (
+                    <SurfacePanel className="grid gap-2 p-5 sm:p-6">
+                        <h2 className="panel-title"><Heart size={21} aria-hidden="true" />Support DnD Planner</h2>
+                        <MembershipSettings initial={membership} getToken={getToken} checkoutReturn={checkoutReturn} />
+                    </SurfacePanel>
+                )}
                 {data && <AccountDataView {...data} exporting={exporting} onExport={() => void exportData()} />}
                 {data?.linked && <SessionReminderSettings email={data.account.email} getToken={getToken} />}
             </div>

@@ -2,11 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MembershipPanel } from "../components/MembershipSettings";
-import { canSupport } from "./useCanSupport";
+import { canSupport } from "./useSupportOffer";
 import { createGroup, fetchMembership, GroupLimitError, openBillingPortal, startMembershipCheckout, type Membership } from "../services/api";
 
 vi.mock("@clerk/nextjs", () => ({ useAuth: vi.fn() }));
-vi.mock("@/components/AppShell", () => ({ SurfacePanel: "section" }));
 afterEach(() => vi.unstubAllGlobals());
 
 const free: Membership = { billing_enabled: true, plan: "free", owned_groups: 2, owned_group_limit: 2, subscription: null, can_manage_billing: false,
@@ -38,6 +37,15 @@ describe("membership", () => {
         expect(canSupport(free)).toBe(true);
         expect(canSupport(supporter)).toBe(false);
         expect(canSupport({ ...free, billing_enabled: false })).toBe(false);
+    });
+
+    it("leaves out the Free plan in the support window", () => {
+        const html = panel(free, { onlySupporter: true });
+        expect(html).not.toContain(">Free</h3>");
+        expect(html).toContain("Own as many groups as you like, instead of 2");
+        expect(html).toContain("Become a Supporter");
+        expect(html).toContain("Send a gift");
+        expect(panel(free)).not.toContain("instead of 2");
     });
 
     it("hides the gift card without a Payment Link and thanks gift givers", () => {

@@ -9,23 +9,23 @@ export function canSupport({ billing_enabled, plan }: Pick<Membership, "billing_
 }
 
 // Every page has its own header. The last answer is kept so the button does not blink between pages.
-let lastAnswer = false;
+let lastOffer: Membership | null = null;
 
-/** Whether to show the button that leads to the Supporter plan. It stays hidden if the answer cannot be loaded. */
-export function useCanSupport(isWanted: boolean): boolean {
+/** What the "Support DnD Planner" window needs, or null when its button must stay hidden. */
+export function useSupportOffer(isWanted: boolean): Membership | null {
     const { getToken, isLoaded } = useAuth();
-    const [answer, setAnswer] = useState(() => lastAnswer);
+    const [offer, setOffer] = useState(() => lastOffer);
 
     useEffect(() => {
         if (!isLoaded || !isWanted) return;
         let active = true;
-        void getToken().then(fetchMembership).then(canSupport).catch(() => false).then((latest) => {
+        void getToken().then(fetchMembership).catch(() => null).then((membership) => {
             if (!active) return;
-            lastAnswer = latest;
-            setAnswer(latest);
+            lastOffer = membership && canSupport(membership) ? membership : null;
+            setOffer(lastOffer);
         });
         return () => { active = false; };
     }, [getToken, isLoaded, isWanted]);
 
-    return isWanted && answer;
+    return isWanted ? offer : null;
 }
