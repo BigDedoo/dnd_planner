@@ -473,7 +473,9 @@ def test_export_includes_billing_and_deletion_waits_for_cancellation(
     assert exported["billing_subscriptions"][0]["status"] == "active"
 
     with Session(runtime.engine) as session:
-        with pytest.raises(AccountDeletionError, match="Cancel the Supporter subscription"):
+        with pytest.raises(
+            AccountDeletionError, match="Cancel the Supporter subscription"
+        ):
             delete_account_data(session, account_id, apply=True)
     with Session(runtime.engine) as session:
         session.execute(sa.update(BillingSubscription).values(status="canceled"))
