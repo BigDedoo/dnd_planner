@@ -1,8 +1,8 @@
 import type { AvailabilityMode } from "@/services/api";
 
 export const availabilityModeChoices: { value: AvailabilityMode; label: string }[] = [
-    { value: "global", label: "🌐 Global" },
-    { value: "separate", label: "👥 This group only" },
+    { value: "global", label: "Global" },
+    { value: "separate", label: "This group only" },
 ];
 
 export function availabilityModeConfirmation(groupName: string): string {

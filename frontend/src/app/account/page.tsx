@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { AppHeader } from "@/components/AppShell";
+import { AppPage } from "@/components/AppShell";
 import AccountDataView from "@/components/AccountDataView";
 import SessionReminderSettings from "@/components/SessionReminderSettings";
-import { PrivacySupportLinks } from "@/components/PublicInfoPage";
 import { downloadMyData, fetchCurrentAccount, fetchMyGroups, fetchOnboardingStatus, type AccountInfo, type MyGroup } from "@/services/api";
 
 export default function AccountPage() {
@@ -36,15 +35,15 @@ export default function AccountPage() {
         catch { setError("Could not download your data. Please try again."); }
         finally { setExporting(false); }
     };
-    return <div className="min-h-screen bg-[#111820] text-slate-100">
-        <AppHeader />
-        <main className="mx-auto max-w-2xl space-y-5 px-4 py-8">
-            <h1 className="font-serif text-3xl font-bold">Account / Data</h1>
-            {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-            {!data && !error && <p role="status" className="text-slate-400">Loading account…</p>}
-            {data && <AccountDataView {...data} exporting={exporting} onExport={() => void exportData()} />}
-            {data?.linked && <SessionReminderSettings email={data.account.email} getToken={getToken} />}
-            <PrivacySupportLinks />
-        </main>
-    </div>;
+    return <AppPage active="account">
+        <div className="page-narrow mx-auto">
+            <div className="page-head"><h1>Account &amp; data</h1></div>
+            {error && <p role="alert" data-tone="bad" className="message mb-5">{error}</p>}
+            {!data && !error && <><p role="status" className="sr-only">Loading account…</p><div className="skeleton h-[420px]" /></>}
+            <div className="grid gap-5">
+                {data && <AccountDataView {...data} exporting={exporting} onExport={() => void exportData()} />}
+                {data?.linked && <SessionReminderSettings email={data.account.email} getToken={getToken} />}
+            </div>
+        </div>
+    </AppPage>;
 }

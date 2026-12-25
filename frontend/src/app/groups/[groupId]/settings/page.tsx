@@ -6,22 +6,18 @@ import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
-import {
-    ArrowLeft,
-    Crown,
-    LoaderCircle,
-    LogOut,
-    Settings2,
-    Shield,
-    Trash2,
-    Users,
-} from "lucide-react";
+import { Crown, LogOut, SlidersHorizontal, Trash2, Users } from "lucide-react";
 
-import { AppHeader, SurfacePanel } from "@/components/AppShell";
+import { AppPage, SurfacePanel } from "@/components/AppShell";
+import { Avatar } from "@/components/group/DayPanel";
+import { GroupBanner } from "@/components/group/GroupBanner";
+import { Notices } from "@/components/Notices";
+import { playerCount, roleLabel } from "@/lib/answers";
 import { canLeaveGroup, memberManagementActions } from "@/lib/groupManagement";
 import {
     deleteGroup,
     fetchGroupDetail,
+    fetchMyGroups,
     fetchOnboardingStatus,
     leaveGroup,
     removeGroupMember,
@@ -31,11 +27,8 @@ import {
     updateGroupSettings,
     type GroupDetail,
     type GroupMember,
+    type MyGroup,
 } from "@/services/api";
-
-function roleLabel(role: GroupMember["role"]): string {
-    return role === "owner" ? "Owner" : role === "organizer" ? "Organizer" : "Member";
-}
 
 export default function GroupSettingsPage({
     params,
@@ -46,10 +39,10 @@ export default function GroupSettingsPage({
     const { getToken, isLoaded } = useAuth();
     const router = useRouter();
     const [group, setGroup] = useState<GroupDetail | null>(null);
+    const [groups, setGroups] = useState<MyGroup[]>([]);
     const [name, setName] = useState("");
     const [timezone, setTimezone] = useState("");
     const [transferUserId, setTransferUserId] = useState("");
-    const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -57,15 +50,15 @@ export default function GroupSettingsPage({
     const loadGroup = useCallback(async () => {
         if (!isLoaded) return;
         try {
-            setIsLoading(true);
             const token = await getToken();
             const onboarding = await fetchOnboardingStatus(token);
             if (!canEnterPlanner(onboarding)) {
                 router.replace(`/onboarding?next=/groups/${groupId}/settings`);
                 return;
             }
-            const detail = await fetchGroupDetail(groupId, token);
+            const [detail, myGroups] = await Promise.all([fetchGroupDetail(groupId, token), fetchMyGroups(token)]);
             setGroup(detail);
+            setGroups(myGroups);
             setName(detail.name);
             setTimezone(detail.timezone);
             setTransferUserId((current) =>
@@ -74,9 +67,7 @@ export default function GroupSettingsPage({
             setError(null);
         } catch (loadError) {
             console.error("Failed to load group settings:", loadError);
-            setError("Unable to load this group’s settings. You may no longer be a member.");
-        } finally {
-            setIsLoading(false);
+            setError("This group’s settings could not be loaded. You may no longer be a member.");
         }
     }, [getToken, groupId, isLoaded, router]);
 
@@ -112,7 +103,7 @@ export default function GroupSettingsPage({
         void perform(async () => {
             const token = await getToken();
             await updateGroupMemberRole(groupId, member.id, role, token);
-        }, `${member.display_name} is now an ${role}.`);
+        }, `${member.display_name} is now ${role === "organizer" ? "an organizer" : "a member"}.`);
     };
 
     const handleRemove = (member: GroupMember) => {
@@ -170,163 +161,111 @@ export default function GroupSettingsPage({
     const currentMember = group?.members.find((member) => member.id === group.current_user_id);
     const ownershipCandidates = group?.members.filter((member) => member.id !== group.current_user_id) ?? [];
 
+    if (!group || !currentMember) return (
+        <AppPage active="groups">
+            {error ? (
+                <div className="panel mx-auto my-14 grid max-w-lg justify-items-center gap-3 p-8 text-center">
+                    <h1 className="text-[26px]">Settings unavailable</h1>
+                    <p role="alert" className="text-muted">{error}</p>
+                    <Link href="/app" className="btn btn-primary mt-2">Back to my groups</Link>
+                </div>
+            ) : <>
+                <p role="status" className="sr-only">Loading settings…</p>
+                <div className="skeleton my-6 h-[147px]" />
+                <div className="skeleton h-[420px]" />
+            </>}
+        </AppPage>
+    );
+
+    const isOwner = group.role === "owner";
+
     return (
-        <div className="min-h-screen bg-[#111820] text-slate-100">
-            <AppHeader
-                context={
-                    <Link href={`/groups/${groupId}`} className="hidden items-center gap-2 text-xs font-semibold text-slate-300 transition hover:text-amber-100 sm:flex">
-                        <ArrowLeft size={15} />
-                        {group?.name || "Group"}
-                    </Link>
-                }
-            />
-            <main className="mx-auto w-full max-w-5xl px-4 py-7 sm:px-6">
-                {isLoading ? (
-                    <div className="space-y-5 animate-pulse">
-                        <div className="h-28 rounded-xl border border-slate-700/80 bg-[#1a232e]" />
-                        <div className="h-72 rounded-xl border border-slate-700/80 bg-[#1a232e]" />
-                    </div>
-                ) : error && !group ? (
-                    <SurfacePanel className="mx-auto max-w-lg p-8 text-center">
-                        <Shield className="mx-auto mb-3 text-rose-300" size={34} />
-                        <h1 className="font-serif text-2xl font-bold text-stone-100">Settings unavailable</h1>
-                        <p className="mt-2 text-sm text-slate-400">{error}</p>
-                        <Link href="/app" className="mt-6 inline-flex rounded-md bg-[#d5a75b] px-4 py-2 text-xs font-bold text-[#18140f] transition hover:bg-[#e4bc77]">
-                            Return to dashboard
-                        </Link>
-                    </SurfacePanel>
-                ) : group && currentMember ? (
-                    <div className="space-y-5">
-                        <div className="flex flex-col gap-3 border-b border-slate-700/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-                            <div>
-                                <div className="flex items-center gap-2 text-amber-200/70">
-                                    <Settings2 size={17} />
-                                    <span className="text-[10px] font-bold uppercase tracking-[0.2em]">Group settings</span>
-                                </div>
-                                <h1 className="mt-2 break-words font-serif text-3xl font-bold text-stone-100">{group.name}</h1>
-                                <p className="mt-1 text-sm text-slate-400">Manage this campaign and its adventurers.</p>
-                            </div>
-                            <Link href={`/groups/${groupId}`} className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-amber-200/50 hover:text-amber-100">
-                                <ArrowLeft size={14} /> Back to calendar
-                            </Link>
+        <AppPage active="groups">
+            <GroupBanner group={group} groups={groups} page="/settings" />
+            <div className="page-narrow">
+                <div className="page-head"><h1>Group settings</h1></div>
+                <div className="grid gap-5">
+                    <SurfacePanel className="grid gap-4 p-5 sm:p-6">
+                        <h2 className="panel-title"><SlidersHorizontal size={19} aria-hidden="true" />General</h2>
+                        <div className="settings-line">
+                            <label className="field">Group name
+                                <input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} readOnly={!isOwner} disabled={isSaving} aria-describedby="name-help" className="input" />
+                            </label>
+                            {isOwner && <button type="button" onClick={handleRename} disabled={isSaving || !name.trim() || name.trim() === group.name} className="btn btn-primary">Save name</button>}
                         </div>
+                        <p id="name-help" className="hint">{isOwner ? "Shown in calendars, schedules and invites." : "Only the owner can change the name and the timezone."}</p>
+                        <div className="settings-line">
+                            <label className="field">Group timezone (IANA)
+                                <input value={timezone} onChange={(event) => setTimezone(event.target.value)} placeholder="Europe/Paris" maxLength={64} readOnly={!isOwner} disabled={isSaving} aria-describedby="timezone-help" className="input" />
+                            </label>
+                            {isOwner && <button type="button" onClick={() => void perform(async () => {
+                                await updateGroupSettings(groupId, { timezone: timezone.trim() }, await getToken());
+                            }, "Group timezone updated.")} disabled={isSaving || !timezone.trim() || timezone.trim() === group.timezone} className="btn btn-primary">Save timezone</button>}
+                        </div>
+                        <p id="timezone-help" className="hint">Session times use this timezone for calendar exports. Changing it keeps existing session dates and clock times unchanged.</p>
+                    </SurfacePanel>
 
-                        {error && <p className="rounded-lg border border-rose-400/25 bg-rose-400/10 px-3 py-2 text-xs font-semibold text-rose-100">{error}</p>}
-                        {notice && <p className="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-100">{notice}</p>}
+                    <SurfacePanel className="p-5 sm:p-6">
+                        <div className="split-row">
+                            <h2 className="panel-title"><Users size={19} aria-hidden="true" />Members</h2>
+                            <span className="text-sm text-muted">{playerCount(group.members.length)}</span>
+                        </div>
+                        <ul className="mt-2">
+                            {group.members.map((member, index) => {
+                                const actions = memberManagementActions(group.role, member.role, member.id === group.current_user_id);
+                                return (
+                                    <li key={member.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line py-3">
+                                        <Avatar name={member.display_name} index={index} />
+                                        <div className="min-w-0 flex-1 basis-40">
+                                            <strong className="break-words">{member.display_name}{member.id === group.current_user_id && " (you)"}</strong>
+                                            <p className="flex items-center gap-1.5 text-sm text-muted">{member.role === "owner" && <Crown size={14} aria-hidden="true" className="text-accent" />}{roleLabel(member.role)}{member.nickname ? " · uses a nickname here" : ""}</p>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            {actions.canPromote && <button type="button" onClick={() => handleRoleChange(member, "organizer")} disabled={isSaving} aria-label={`Make organizer: ${member.display_name}`} className="btn">Make organizer</button>}
+                                            {actions.canDemote && <button type="button" onClick={() => handleRoleChange(member, "member")} disabled={isSaving} aria-label={`Make member: ${member.display_name}`} className="btn">Make member</button>}
+                                            {actions.canRemove && <button type="button" onClick={() => handleRemove(member)} disabled={isSaving} aria-label={`Remove ${member.display_name}`} className="btn btn-danger">Remove</button>}
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </SurfacePanel>
 
-                        <SurfacePanel className="p-5 sm:p-6">
-                            <div className="flex items-center gap-2">
-                                <Settings2 size={17} className="text-amber-200" />
-                                <h2 className="font-serif text-xl font-bold text-stone-100">General</h2>
-                            </div>
-                            <p className="mt-1 text-xs text-slate-400">The group name appears in calendars, schedules, and invites.</p>
-                            {group.role === "owner" ? (
-                                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-                                    <label className="flex-1 text-xs font-semibold text-slate-300">
-                                        Group name
-                                        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} disabled={isSaving} className="mt-1.5 w-full rounded-md border border-slate-600 bg-[#141c26] px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-amber-200/70 disabled:opacity-60" />
+                    <SurfacePanel className="grid gap-4 p-5 sm:p-6">
+                        <h2 className="panel-title"><Crown size={19} aria-hidden="true" />Ownership</h2>
+                        {!isOwner ? <p className="text-muted">Only the current owner can transfer ownership.</p> : <>
+                            <p className="text-muted">Transfer ownership before you leave. The new owner gets full control of the group, and you become a member.</p>
+                            {ownershipCandidates.length === 0 ? <p className="text-muted">Invite another player before transferring ownership.</p> : (
+                                <div className="settings-line">
+                                    <label className="field">New owner
+                                        <select value={transferUserId} onChange={(event) => setTransferUserId(event.target.value)} disabled={isSaving} className="input">
+                                            <option value="">Select a player</option>
+                                            {ownershipCandidates.map((member) => <option key={member.id} value={member.id}>{member.display_name} — {roleLabel(member.role)}</option>)}
+                                        </select>
                                     </label>
-                                    <button onClick={handleRename} disabled={isSaving || !name.trim() || name.trim() === group.name} className="rounded-md bg-[#d5a75b] px-4 py-2.5 text-xs font-bold text-[#18140f] transition hover:bg-[#e4bc77] disabled:cursor-not-allowed disabled:opacity-50">Save name</button>
+                                    <button type="button" onClick={handleTransfer} disabled={isSaving || !transferUserId} className="btn">Transfer ownership</button>
                                 </div>
-                            ) : (
-                                <p className="mt-4 rounded-md border border-slate-700 bg-[#141c26]/70 px-3 py-2.5 text-xs text-slate-400">Only the owner can rename this group.</p>
                             )}
-                            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-                                <label className="flex-1 text-xs font-semibold text-slate-300">
-                                    Group timezone (IANA)
-                                    <input value={timezone} onChange={(event) => setTimezone(event.target.value)} placeholder="Europe/Paris" maxLength={64} readOnly={group.role !== "owner"} disabled={isSaving} aria-describedby="timezone-help" className="mt-1.5 w-full rounded-md border border-slate-600 bg-[#141c26] px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-amber-200/70 disabled:opacity-60" />
-                                </label>
-                                {group.role === "owner" && <button onClick={() => void perform(async () => {
-                                    await updateGroupSettings(groupId, { timezone: timezone.trim() }, await getToken());
-                                }, "Group timezone updated.")} disabled={isSaving || !timezone.trim() || timezone.trim() === group.timezone} className="rounded-md bg-[#d5a75b] px-4 py-2.5 text-xs font-bold text-[#18140f] transition hover:bg-[#e4bc77] disabled:cursor-not-allowed disabled:opacity-50">Save timezone</button>}
-                            </div>
-                            <p id="timezone-help" className="mt-2 text-xs text-slate-400">Session times use this timezone for calendar exports. Changing it keeps existing session dates and clock times unchanged.</p>
-                        </SurfacePanel>
+                        </>}
+                    </SurfacePanel>
 
-                        <SurfacePanel className="p-5 sm:p-6">
-                            <div className="flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-2">
-                                    <Users size={18} className="text-amber-200" />
-                                    <h2 className="font-serif text-xl font-bold text-stone-100">Members</h2>
-                                </div>
-                                <span className="rounded-full border border-slate-600 bg-slate-800/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-300">{group.members.length} adventurers</span>
-                            </div>
-                            <div className="mt-4 divide-y divide-slate-700/70 overflow-hidden rounded-lg border border-slate-700/80 bg-[#141c26]/65">
-                                {group.members.map((member) => {
-                                    const actions = memberManagementActions(group.role, member.role, member.id === group.current_user_id);
-                                    const isCurrentUser = member.id === group.current_user_id;
-                                    return (
-                                        <div key={member.id} className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                                            <div className="flex min-w-0 items-center gap-3">
-                                                <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-slate-600 bg-slate-800 text-xs font-bold text-slate-100">{member.display_name.slice(0, 2).toUpperCase()}</span>
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <span className="truncate text-sm font-semibold text-slate-100">{member.display_name}</span>
-                                                        {isCurrentUser && <span className="text-[10px] font-bold text-amber-200">YOU</span>}
-                                                        {member.role === "owner" && <Crown size={13} className="text-amber-200" />}
-                                                    </div>
-                                                    <p className="mt-0.5 text-[11px] text-slate-500">{member.nickname ? "Using a group nickname" : "Using their display name"}</p>
-                                                </div>
-                                            </div>
-                                            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                                                <span className="rounded-full border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-300">{roleLabel(member.role)}</span>
-                                                {actions.canPromote && <button onClick={() => handleRoleChange(member, "organizer")} disabled={isSaving} className="rounded-md border border-amber-200/35 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-200/10 disabled:opacity-50">Promote</button>}
-                                                {actions.canDemote && <button onClick={() => handleRoleChange(member, "member")} disabled={isSaving} className="rounded-md border border-slate-600 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 transition hover:bg-slate-800 disabled:opacity-50">Demote</button>}
-                                                {actions.canRemove && <button onClick={() => handleRemove(member)} disabled={isSaving} className="rounded-md border border-rose-400/30 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 transition hover:bg-rose-400/10 disabled:opacity-50">Remove</button>}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </SurfacePanel>
-
-                        <SurfacePanel className="p-5 sm:p-6">
-                            <div className="flex items-center gap-2">
-                                <Crown size={18} className="text-amber-200" />
-                                <h2 className="font-serif text-xl font-bold text-stone-100">Ownership</h2>
-                            </div>
-                            {group.role === "owner" ? (
-                                <div className="mt-3 rounded-lg border border-amber-200/20 bg-amber-200/[0.05] p-4">
-                                    <p className="text-xs text-slate-300">Transfer ownership before you leave. The new owner receives full group controls; you become a member.</p>
-                                    {ownershipCandidates.length ? (
-                                        <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-                                            <select value={transferUserId} onChange={(event) => setTransferUserId(event.target.value)} disabled={isSaving} className="min-w-0 flex-1 rounded-md border border-slate-600 bg-[#141c26] px-3 py-2 text-sm text-slate-100 outline-none focus:border-amber-200/70">
-                                                <option value="">Select a new owner</option>
-                                                {ownershipCandidates.map((member) => <option key={member.id} value={member.id}>{member.display_name} — {roleLabel(member.role)}</option>)}
-                                            </select>
-                                            <button onClick={handleTransfer} disabled={isSaving || !transferUserId} className="inline-flex items-center justify-center gap-2 rounded-md border border-amber-200/45 px-4 py-2 text-xs font-bold text-amber-100 transition hover:bg-amber-200/10 disabled:cursor-not-allowed disabled:opacity-50"><Crown size={14} /> Transfer ownership</button>
-                                        </div>
-                                    ) : <p className="mt-3 text-xs text-slate-400">Invite another member before transferring ownership.</p>}
-                                </div>
-                            ) : (
-                                <p className="mt-3 rounded-md border border-slate-700 bg-[#141c26]/70 px-3 py-2.5 text-xs text-slate-400">Only the current owner can transfer ownership.</p>
-                            )}
-                        </SurfacePanel>
-
-                        <SurfacePanel className="border-rose-400/25 p-5 sm:p-6">
-                            <div className="flex items-center gap-2">
-                                <Trash2 size={18} className="text-rose-200" />
-                                <h2 className="font-serif text-xl font-bold text-stone-100">Danger Zone</h2>
-                            </div>
-                            <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                                <div className="rounded-lg border border-slate-700 bg-[#141c26]/70 p-4">
-                                    <div className="flex items-start justify-between gap-4">
-                                        <div><h3 className="text-sm font-bold text-slate-100">Leave group</h3><p className="mt-1 text-xs text-slate-400">Your account and availability remain intact.</p></div>
-                                        {canLeaveGroup(group.role) ? <button onClick={handleLeave} disabled={isSaving} className="shrink-0 rounded-md border border-rose-400/30 px-3 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-400/10 disabled:opacity-50"><LogOut size={13} className="mr-1 inline" /> Leave</button> : <span className="text-right text-[11px] text-slate-500">Transfer ownership first</span>}
-                                    </div>
-                                </div>
-                                <div className="rounded-lg border border-rose-400/20 bg-rose-400/[0.04] p-4">
-                                    <div className="flex items-start justify-between gap-4">
-                                        <div><h3 className="text-sm font-bold text-rose-100">Delete group</h3><p className="mt-1 text-xs text-slate-400">Deletes this group, its invite, and its confirmed sessions only.</p></div>
-                                        {group.role === "owner" ? <button onClick={handleDelete} disabled={isSaving} className="shrink-0 rounded-md bg-rose-400/15 px-3 py-2 text-xs font-bold text-rose-100 transition hover:bg-rose-400/25 disabled:opacity-50"><Trash2 size={13} className="mr-1 inline" /> Delete</button> : <span className="text-right text-[11px] text-slate-500">Owner only</span>}
-                                    </div>
-                                </div>
-                            </div>
-                        </SurfacePanel>
-                    </div>
-                ) : null}
-                {isSaving && <div className="fixed bottom-5 right-5 inline-flex items-center gap-2 rounded-full border border-amber-200/30 bg-[#1a232e] px-3 py-2 text-xs font-semibold text-amber-100 shadow-xl"><LoaderCircle size={14} className="animate-spin" /> Updating group</div>}
-            </main>
-        </div>
+                    <SurfacePanel className="grid gap-4 p-5 sm:p-6">
+                        <h2 className="panel-title"><Trash2 size={19} aria-hidden="true" />Leave or delete</h2>
+                        <div className="settings-action">
+                            <div><h3>Leave group</h3><p className="text-muted">{canLeaveGroup(group.role) ? "Your account and availability stay as they are." : "Transfer ownership first."}</p></div>
+                            {canLeaveGroup(group.role) && <button type="button" onClick={handleLeave} disabled={isSaving} className="btn btn-danger"><LogOut size={16} aria-hidden="true" />Leave</button>}
+                        </div>
+                        <div className="settings-action border-t border-line pt-4">
+                            <div><h3>Delete group</h3><p className="text-muted">{isOwner ? "Deletes this group, its invite and its sessions." : "Only the owner can delete this group."}</p></div>
+                            {isOwner && <button type="button" onClick={handleDelete} disabled={isSaving} className="btn btn-danger"><Trash2 size={16} aria-hidden="true" />Delete</button>}
+                        </div>
+                    </SurfacePanel>
+                </div>
+            </div>
+            <Notices notices={[
+                { notice: error ? { tone: "bad", message: error } : null, onClose: () => setError(null) },
+                { notice: isSaving ? { message: "Saving…" } : notice ? { message: notice } : null, onClose: () => setNotice(null) },
+            ]} />
+        </AppPage>
     );
 }

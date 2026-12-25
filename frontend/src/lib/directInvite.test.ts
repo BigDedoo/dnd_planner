@@ -40,7 +40,7 @@ describe("direct invite return paths", () => {
         }));
         expect(html).toContain("A long campaign name");
         expect(html).toContain('value="Lyra"');
-        expect(html).toContain("Joining group...");
+        expect(html).toContain("Joining group…");
         expect(html).toContain('disabled=""');
         expect(html).toContain("Group mutations are temporarily disabled");
     });

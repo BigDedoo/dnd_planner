@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AvailabilityModeControl } from "@/components/AvailabilityModeControl";
+import { AvailabilityModeChoices, AvailabilityModeControl } from "@/components/AvailabilityModeControl";
 import { updateOwnAvailabilityMode } from "@/services/api";
 import { availabilityModeChoices, confirmedAvailabilityModeChange } from "./availabilityMode";
 
@@ -10,28 +10,27 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("group availability mode UX", () => {
     const render = (mode: "global" | "separate", error: string | null = null, updating = false) =>
-        renderToStaticMarkup(createElement(AvailabilityModeControl, {
-            mode, updating, error, notice: null, onSwitch: vi.fn(),
-        }));
+        renderToStaticMarkup(createElement(AvailabilityModeChoices, { mode, updating, error, onSwitch: vi.fn() }));
+    const renderButton = (mode: "global" | "separate") =>
+        renderToStaticMarkup(createElement(AvailabilityModeControl, { mode, updating: false, error: null, onSwitch: vi.fn() }));
 
-    it("renders a compact Global selector and accessible help without a standalone card", () => {
-        const html = render("global");
-        expect(html).toContain("Availability");
-        expect(html).toContain("🌐 Global");
-        expect(html).toContain('aria-label="Availability mode"');
-        expect(html).toContain("Global: your availability is shared across groups.");
-        expect(html).not.toContain("Manage separately for this group");
-        expect(html).not.toContain("rounded-md border border-slate-700/80");
+    it("names the current mode on a button that opens the choices", () => {
+        expect(renderButton("global")).toContain('aria-label="Availability mode: Global"');
+        expect(renderButton("separate")).toContain('aria-label="Availability mode: This group"');
+        expect(renderButton("global")).toContain('aria-haspopup="dialog"');
     });
 
-    it("renders This group mode and both dropdown choices", () => {
-        const html = render("separate");
-        expect(html).toContain("👥 This group");
+    it("explains both modes and marks the current one", () => {
         expect(availabilityModeChoices).toEqual([
-            { value: "global", label: "🌐 Global" },
-            { value: "separate", label: "👥 This group only" },
+            { value: "global", label: "Global" },
+            { value: "separate", label: "This group only" },
         ]);
-        expect(html).not.toContain("Separate for this group");
+        const html = render("separate");
+        expect(html).toContain('aria-label="Availability mode"');
+        expect(html).toContain("shared with all your groups that use Global");
+        expect(html).toContain("start as a copy of your Global answers");
+        expect(html).toMatch(/aria-pressed="false"[^>]*>Global</);
+        expect(html).toMatch(/aria-pressed="true"[^>]*>This group only</);
     });
 
     it("confirms only the first switch, cancels without mutation, and preserves API errors", async () => {
