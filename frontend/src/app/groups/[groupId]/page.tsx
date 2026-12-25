@@ -38,6 +38,9 @@ import { bestDateReason, rankBestDates } from "@/lib/bestDates";
 import { googleCalendarUrl } from "@/lib/calendarExport";
 import { availabilityFillRateStyle } from "@/lib/availabilityDisplay";
 import { confirmedAvailabilityModeChange } from "@/lib/availabilityMode";
+import { AvailabilityQueue, type AvailabilityAnswer } from "@/lib/availabilityQueue";
+import { nextAnswer, ownAnswer, withOwnAnswers } from "@/lib/ownAvailability";
+import { addMinutesToTime, endsNextDay, sessionDuration } from "@/lib/sessionTimes";
 import {
     format,
     addMonths,
@@ -70,25 +73,12 @@ import clsx from "clsx";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function timeToMinutes(value: string) {
-    const [hours, minutes] = value.split(":").map(Number);
-    if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-        return null;
-    }
-    return hours * 60 + minutes;
-}
-
-function addMinutesToTime(value: string, duration: number) {
-    const startMinutes = timeToMinutes(value);
-    if (startMinutes === null || !Number.isFinite(duration)) return "23:00";
-    const endMinutes = (startMinutes + duration) % (24 * 60);
-    return `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`;
-}
-
 function getDayIndex(date: Date) {
     const day = getDay(date);
     return day === 0 ? 6 : day - 1;
 }
+
+type SessionAction = "edit" | "reply" | "export";
 
 export default function GroupWorkspacePage({
     params,
@@ -96,6 +86,11 @@ export default function GroupWorkspacePage({
     params: Promise<{ groupId: string }>;
 }) {
     const { groupId } = use(params);
+    // A new group starts from a clean page, so nothing from the last one can show or save here.
+    return <GroupWorkspace key={groupId} groupId={groupId} />;
+}
+
+function GroupWorkspace({ groupId }: { groupId: string }) {
     const { getToken, isLoaded } = useAuth();
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -116,7 +111,7 @@ export default function GroupWorkspacePage({
     const [sessionTitle, setSessionTitle] = useState("");
     const [sessionStartTime, setSessionStartTime] = useState("19:00");
     const [sessionEndTime, setSessionEndTime] = useState("23:00");
-    const [sessionTimeError, setSessionTimeError] = useState<string | null>(null);
+    const [sessionError, setSessionError] = useState<{ action: SessionAction; message: string } | null>(null);
     const [sessionNotes, setSessionNotes] = useState("");
     const [availabilityWarning, setAvailabilityWarning] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -125,9 +120,36 @@ export default function GroupWorkspacePage({
     const [isNicknameUpdating, setIsNicknameUpdating] = useState(false);
     const [nicknameError, setNicknameError] = useState<string | null>(null);
     const [isNicknameEditing, setIsNicknameEditing] = useState(false);
-    const [failedAvailabilityChange, setFailedAvailabilityChange] = useState<{ day: string; status: string | null } | null>(null);
+    const [failedAnswers, setFailedAnswers] = useState<Array<[day: string, answer: AvailabilityAnswer]>>([]);
     const [mobileSelectionRequest, setMobileSelectionRequest] = useState(0);
     const selectedDaySectionRef = useRef<HTMLDivElement>(null);
+
+    const saveAnswer = useRef<(day: string, answer: AvailabilityAnswer) => Promise<unknown>>(async () => undefined);
+    const restoreAnswer = useRef<(day: string, refused: AvailabilityAnswer, restored: AvailabilityAnswer) => void>(() => undefined);
+    const [answerQueue] = useState(() => new AvailabilityQueue({
+        save: (day, answer) => saveAnswer.current(day, answer),
+        onFailed: (day, refused, restored, error) => {
+            console.error("Failed to update availability:", error);
+            restoreAnswer.current(day, refused, restored);
+        },
+        onBusyChange: setIsUpdating,
+    }));
+    useEffect(() => {
+        saveAnswer.current = async (day, answer) => updateGroupAvailability(groupId, day, answer, await getToken());
+        restoreAnswer.current = (day, refused, restored) => {
+            if (!groupDetail) return;
+            setAvailability((entries) => withOwnAnswers(entries, groupDetail, [[day, restored]]));
+            setFailedAnswers((failed) => [...failed.filter(([failedDay]) => failedDay !== day), [day, refused]]);
+        };
+    }, [getToken, groupDetail, groupId]);
+
+    useEffect(() => {
+        if (!isUpdating) return;
+        // Answers are sent one after the other, so closing the page now could lose some.
+        const warnBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener("beforeunload", warnBeforeLeaving);
+        return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+    }, [isUpdating]);
 
     useEffect(() => {
         if (!modeNotice) return;
@@ -194,6 +216,7 @@ export default function GroupWorkspacePage({
             if (!isLoaded || !groupDetail) return;
             try {
                 const token = await getToken();
+                const mark = answerQueue.mark();
                 const year = currentDate.getFullYear();
                 const month = currentDate.getMonth() + 1;
                 const start = format(startOfMonth(currentDate), "yyyy-MM-dd");
@@ -204,7 +227,7 @@ export default function GroupWorkspacePage({
                     fetchMyConfirmedSessions(start, end, token),
                 ]);
                 if (active) {
-                    setAvailability(availabilityData);
+                    setAvailability(withOwnAnswers(availabilityData, groupDetail, answerQueue.changedSince(mark)));
                     setConfirmedSessions(groupSessions);
                     setMyConfirmedSessions(personalSessions);
                 }
@@ -219,18 +242,10 @@ export default function GroupWorkspacePage({
         return () => {
             active = false;
         };
-    }, [isLoaded, getToken, groupId, currentDate, groupDetail]);
+    }, [isLoaded, getToken, groupId, currentDate, groupDetail, answerQueue]);
 
-    const setOwnAvailability = async (
-        targetDate: Date,
-        nextStatus: string | null,
-    ) => {
-        if (!groupDetail || isUpdating || isModeUpdating) return false;
-        const dateStr = format(targetDate, "yyyy-MM-dd");
-        const currentUserMember = groupDetail.members.find(
-            (m) => m.id === groupDetail.current_user_id
-        );
-        const currentUserName = currentUserMember?.display_name || "Me";
+    const setOwnAvailability = (dateStr: string, answer: AvailabilityAnswer) => {
+        if (!groupDetail || isModeUpdating) return;
         const otherGroupSessions = otherGroupConfirmedSessionsForDay(
             myConfirmedSessions,
             groupId,
@@ -244,54 +259,20 @@ export default function GroupWorkspacePage({
         } else {
             setAvailabilityWarning(null);
         }
-        setFailedAvailabilityChange(null);
-        const optimistic = availability.filter(
-            (a) => !(a.date === dateStr && (a.user_id === groupDetail.current_user_id || a.user_name === currentUserName))
-        );
-        if (nextStatus) {
-            optimistic.push({
-                group_id: groupId,
-                group_name: groupDetail.name,
-                user_name: currentUserName,
-                user_id: groupDetail.current_user_id,
-                date: dateStr,
-                status: nextStatus,
-            });
-        }
-        setAvailability(optimistic);
-
-        try {
-            setIsUpdating(true);
-            const token = await getToken();
-            await updateGroupAvailability(groupId, dateStr, nextStatus, token);
-            return true;
-        } catch (err) {
-            console.error("Failed to update availability:", err);
-            setAvailability(availability);
-            setFailedAvailabilityChange({ day: dateStr, status: nextStatus });
-            return false;
-        } finally {
-            setIsUpdating(false);
-        }
+        setFailedAnswers((failed) => failed.filter(([day]) => day !== dateStr));
+        setAvailability((entries) => withOwnAnswers(entries, groupDetail, [[dateStr, answer]]));
+        answerQueue.set(dateStr, answer, ownAnswer(availability, groupDetail, dateStr));
     };
 
     // 3. Handle Current User Availability Cycling
-    const handleToggleOwnAvailability = async (targetDate: Date) => {
-        if (!groupDetail || isUpdating) return;
+    const handleToggleOwnAvailability = (targetDate: Date) => {
+        if (!groupDetail) return;
         const dateStr = format(targetDate, "yyyy-MM-dd");
-        const currentEntry = availability.find(
-            (entry) => entry.date === dateStr && entry.user_id === groupDetail.current_user_id
-        );
-        let nextStatus: string | null = "Available";
-        if (currentEntry?.status === "Available") nextStatus = "Maybe";
-        else if (currentEntry?.status === "Maybe") nextStatus = "No";
-        else if (currentEntry?.status === "No") nextStatus = null;
-        await setOwnAvailability(targetDate, nextStatus);
+        setOwnAvailability(dateStr, nextAnswer(ownAnswer(availability, groupDetail, dateStr)));
     };
 
-    const handleRetryAvailability = async () => {
-        if (!failedAvailabilityChange) return;
-        await setOwnAvailability(parseISO(failedAvailabilityChange.day), failedAvailabilityChange.status);
+    const handleRetryAvailability = () => {
+        for (const [day, answer] of failedAnswers) setOwnAvailability(day, answer);
     };
 
     const handleSwitchAvailabilityMode = async (target: AvailabilityMode) => {
@@ -317,7 +298,7 @@ export default function GroupWorkspacePage({
                 current_user_separate_availability_initialized: detail.current_user_separate_availability_initialized || next === "separate",
             } : detail);
             setAvailability([]);
-            setFailedAvailabilityChange(null);
+            setFailedAnswers([]);
             setModeNotice(next === "separate"
                 ? `This group availability enabled for ${groupDetail.name}.`
                 : `Global availability enabled for ${groupDetail.name}.`);
@@ -359,20 +340,19 @@ export default function GroupWorkspacePage({
         ) return;
         const dateStr = format(targetDate, "yyyy-MM-dd");
         const existing = confirmedSessions.find((session) => session.day === dateStr);
-        const startMinutes = timeToMinutes(sessionStartTime);
-        const endMinutes = timeToMinutes(sessionEndTime);
-        if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
-            setSessionTimeError("End time must be after start time.");
+        const duration = sessionDuration(sessionStartTime, sessionEndTime);
+        if ("error" in duration) {
+            setSessionError({ action: "edit", message: duration.error });
             return;
         }
-        setSessionTimeError(null);
+        setSessionError(null);
         try {
             setIsConfirmationUpdating(true);
             const token = await getToken();
             const details = {
                 title: sessionTitle || null,
-                start_time: sessionStartTime || null,
-                duration_minutes: sessionStartTime ? endMinutes - startMinutes : null,
+                start_time: sessionStartTime,
+                duration_minutes: duration.minutes,
                 notes: sessionNotes || null,
             };
             const updated = existing
@@ -381,8 +361,10 @@ export default function GroupWorkspacePage({
             replaceSession(updated);
         } catch (err) {
             console.error("Failed to save session:", err);
-            if (err instanceof TooManyChangesError) setSessionTimeError(err.message);
-            else setError("Could not save the scheduled session.");
+            setSessionError({
+                action: "edit",
+                message: err instanceof TooManyChangesError ? err.message : "Could not save the session. Your changes are still here, so please try again.",
+            });
         } finally {
             setIsConfirmationUpdating(false);
         }
@@ -393,7 +375,7 @@ export default function GroupWorkspacePage({
         const dateStr = format(targetDate, "yyyy-MM-dd");
         const existing = confirmedSessions.find((session) => session.day === dateStr);
         if (!existing || !window.confirm("Cancel this scheduled session?")) return;
-        setSessionTimeError(null);
+        setSessionError(null);
         try {
             setIsConfirmationUpdating(true);
             const token = await getToken();
@@ -402,8 +384,10 @@ export default function GroupWorkspacePage({
             setMyConfirmedSessions((sessions) => sessions.filter((session) => session.id !== existing.id));
         } catch (err) {
             console.error("Failed to cancel session:", err);
-            if (err instanceof TooManyChangesError) setSessionTimeError(err.message);
-            else setError("Could not cancel the scheduled session.");
+            setSessionError({
+                action: "edit",
+                message: err instanceof TooManyChangesError ? err.message : "Could not cancel the session. Please try again.",
+            });
         } finally {
             setIsConfirmationUpdating(false);
         }
@@ -411,6 +395,7 @@ export default function GroupWorkspacePage({
 
     const handleRsvp = async (targetDate: Date, status: SessionRsvpStatus) => {
         if (isConfirmationUpdating) return;
+        setSessionError(null);
         try {
             setIsConfirmationUpdating(true);
             const token = await getToken();
@@ -423,19 +408,20 @@ export default function GroupWorkspacePage({
             replaceSession(updated);
         } catch (err) {
             console.error("Failed to update RSVP:", err);
-            setError("Could not update your RSVP.");
+            setSessionError({ action: "reply", message: "Could not save your reply. Please try again." });
         } finally {
             setIsConfirmationUpdating(false);
         }
     };
 
     const handleDownloadSession = async (confirmedSession: ConfirmedSession) => {
+        setSessionError(null);
         try {
             const token = await getToken();
             await downloadGroupSessionIcs(groupId, confirmedSession.day, token);
         } catch (err) {
             console.error("Failed to export session:", err);
-            setError("Could not download this calendar event.");
+            setSessionError({ action: "export", message: "Could not download this calendar event. Please try again." });
         }
     };
 
@@ -503,9 +489,10 @@ export default function GroupWorkspacePage({
         setSessionTitle(selectedGroupSession?.title || "");
         setSessionStartTime(startTime);
         setSessionEndTime(addMinutesToTime(startTime, duration));
-        setSessionTimeError(null);
         setSessionNotes(selectedGroupSession?.notes || "");
     }, [selectedDateString, selectedGroupSession]);
+
+    useEffect(() => setSessionError(null), [selectedDateString]);
 
     const canManageSessions = groupDetail?.role === "owner" || groupDetail?.role === "organizer";
     const bestDates = useMemo(() => {
@@ -684,7 +671,7 @@ export default function GroupWorkspacePage({
                 {error ? (
                     <div className="rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 p-8 text-center max-w-lg mx-auto my-12">
                         <Shield size={36} className="text-rose-600 dark:text-rose-400 mx-auto mb-3" />
-                        <h2 className="text-lg font-bold text-rose-900 dark:text-rose-200 mb-2">Access Restricted</h2>
+                        <h2 className="text-lg font-bold text-rose-900 dark:text-rose-200 mb-2">This group could not be opened</h2>
                         <p className="text-xs text-rose-700 dark:text-rose-300 mb-6">{error}</p>
                         <Link
                             href="/app"
@@ -834,7 +821,7 @@ export default function GroupWorkspacePage({
                                     </p>
                                 )}
 
-                                {failedAvailabilityChange && <p role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>Your availability was not saved. The calendar was restored.</span>{!isUpdating && <button onClick={() => void handleRetryAvailability()} className="font-bold text-rose-200">Retry</button>}</p>}
+                                {failedAnswers.length > 0 && <p role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>Not saved for {failedAnswers.map(([day]) => format(parseISO(day), "d MMMM")).join(", ")}. The previous answer is back.</span>{!isUpdating && <button onClick={handleRetryAvailability} className="font-bold text-rose-200">Retry</button>}</p>}
 
                                 {/* Month Days Grid */}
                                 <div className="mb-2 grid grid-cols-7 gap-1 sm:gap-2">
@@ -919,7 +906,7 @@ export default function GroupWorkspacePage({
                                                         title={`Cycle availability: ${ownEntry?.status === "Available" ? "Maybe" : ownEntry?.status === "Maybe" ? "Unavailable" : ownEntry?.status === "No" ? "Clear" : "Available"}`}
                                                         onClick={(event) => {
                                                             event.stopPropagation();
-                                                            void handleToggleOwnAvailability(date);
+                                                            handleToggleOwnAvailability(date);
                                                         }}
                                                         onKeyDown={(event) => event.stopPropagation()}
                                                         className={clsx(
@@ -993,6 +980,7 @@ export default function GroupWorkspacePage({
                                                     )}
                                                     {selectedGroupSession.notes && <p className="mt-1 text-[11px] font-normal text-slate-300">{selectedGroupSession.notes}</p>}
                                                     <div className="mt-2 flex flex-wrap gap-2"><button onClick={() => void handleDownloadSession(selectedGroupSession)} className="inline-flex items-center gap-1 rounded bg-slate-900/40 px-2 py-1 text-[10px] font-bold text-amber-100"><Download size={11} /> Download ICS</button><a href={googleCalendarUrl(selectedGroupSession, groupDetail.name)} target="_blank" rel="noreferrer" className="rounded bg-slate-900/40 px-2 py-1 text-[10px] font-bold text-amber-100">Add to Google Calendar</a><Link href={`/groups/${groupId}/sessions`} className="rounded bg-slate-900/40 px-2 py-1 text-[10px] font-bold text-amber-100">All sessions</Link></div>
+                                                    {sessionError?.action === "export" && <p role="alert" className="mt-2 text-[11px] text-rose-200">{sessionError.message}</p>}
                                                 </div>
                                             )}
                                             {selectedOtherGroupSessions.map((session) => (
@@ -1008,10 +996,10 @@ export default function GroupWorkspacePage({
                                                     <p className="text-[10px] font-bold uppercase tracking-wider text-amber-200/70">{selectedGroupSession ? "Edit scheduled session" : "Schedule a session"}</p>
                                                     <input value={sessionTitle} onChange={(event) => setSessionTitle(event.target.value)} placeholder="Title (optional)" maxLength={120} className="w-full rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500" />
                                                     <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
-                                                        <label className="min-w-0 space-y-1 text-[10px] font-semibold text-slate-400">Start time<input type="time" value={sessionStartTime} onChange={(event) => { setSessionStartTime(event.target.value); setSessionTimeError(null); }} aria-label="Start time" className="w-full min-w-0 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100" /></label>
-                                                        <label className="min-w-0 space-y-1 text-[10px] font-semibold text-slate-400">End time<input type="time" value={sessionEndTime} onChange={(event) => { setSessionEndTime(event.target.value); setSessionTimeError(null); }} aria-label="End time" className="w-full min-w-0 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100" /></label>
+                                                        <label className="min-w-0 space-y-1 text-[10px] font-semibold text-slate-400">Start time<input type="time" value={sessionStartTime} onChange={(event) => { setSessionStartTime(event.target.value); setSessionError(null); }} aria-label="Start time" className="w-full min-w-0 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100" /></label>
+                                                        <label className="min-w-0 space-y-1 text-[10px] font-semibold text-slate-400">End time{endsNextDay(sessionStartTime, sessionEndTime) && " (next day)"}<input type="time" value={sessionEndTime} onChange={(event) => { setSessionEndTime(event.target.value); setSessionError(null); }} aria-label="End time" className="w-full min-w-0 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100" /></label>
                                                     </div>
-                                                    {sessionTimeError && <p className="text-[11px] text-rose-200">{sessionTimeError}</p>}
+                                                    {sessionError?.action === "edit" && <p role="alert" className="text-[11px] text-rose-200">{sessionError.message}</p>}
                                                     <textarea value={sessionNotes} onChange={(event) => setSessionNotes(event.target.value)} placeholder="Notes (optional)" maxLength={4000} rows={2} className="w-full resize-y rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500" />
                                                     <button onClick={() => void handleSaveSession(selectedDate)} disabled={isConfirmationUpdating} className="w-full rounded-lg bg-[#d5a75b] px-3 py-2 text-xs font-bold text-[#18140f] transition hover:bg-[#e4bc77] disabled:cursor-not-allowed disabled:opacity-60">{selectedGroupSession ? "Save session details" : "Confirm session"}</button>
                                                     {selectedGroupSession && <button onClick={() => void handleCancelSession(selectedDate)} disabled={isConfirmationUpdating} className="w-full rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-400/15 disabled:opacity-60">Cancel session</button>}
@@ -1024,6 +1012,7 @@ export default function GroupWorkspacePage({
                                         selectedGroupSession && (
                                             <div className="mb-4 rounded-lg border border-slate-700 bg-[#141c26]/70 p-3">
                                                 <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">RSVP roster</p>
+                                                {sessionError?.action === "reply" && <p role="alert" className="mb-2 text-[11px] text-rose-200">{sessionError.message}</p>}
                                                 <div className="space-y-1.5">
                                                     {groupDetail.members.map((member) => {
                                                         const response = selectedGroupSession.rsvps?.find((rsvp) => rsvp.user_id === member.id);
