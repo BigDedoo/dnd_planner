@@ -1,4 +1,4 @@
-"""PRO membership: plan rules, Stripe Checkout/Portal and signed webhooks.
+"""Supporter membership: plan rules, Stripe Checkout/Portal and signed webhooks.
 
 Stripe is the source of truth for billing state. Webhooks never trust the
 event payload's copy of a subscription: they re-read the subscription from
@@ -25,7 +25,7 @@ from .auth import get_current_account, get_current_dnd_user
 from .config import Settings
 from .db import get_request_session
 from .models import (
-    PRO_SUBSCRIPTION_STATUSES,
+    SUPPORTER_SUBSCRIPTION_STATUSES,
     Account,
     BillingCustomer,
     BillingSubscription,
@@ -50,7 +50,7 @@ SUBSCRIPTION_EVENTS = frozenset(
 
 class Plan(StrEnum):
     FREE = "free"
-    PRO = "pro"
+    SUPPORTER = "supporter"
 
 
 class BillingNotConfiguredError(RuntimeError):
@@ -234,7 +234,7 @@ def active_subscription(
         sa.select(BillingSubscription)
         .where(
             BillingSubscription.user_id == user_id,
-            BillingSubscription.status.in_(PRO_SUBSCRIPTION_STATUSES),
+            BillingSubscription.status.in_(SUPPORTER_SUBSCRIPTION_STATUSES),
         )
         .order_by(BillingSubscription.current_period_end.desc().nulls_last())
         .limit(1)
@@ -243,7 +243,7 @@ def active_subscription(
 
 def resolve_plan(session: Session, user_id: uuid.UUID) -> Plan:
     if active_subscription(session, user_id) is not None:
-        return Plan.PRO
+        return Plan.SUPPORTER
     return Plan.FREE
 
 
@@ -253,7 +253,7 @@ def owned_group_limit(
     """None means unlimited. The limit only applies once billing is live."""
     if not app_settings.billing_enabled:
         return None
-    if resolve_plan(session, user_id) is Plan.PRO:
+    if resolve_plan(session, user_id) is Plan.SUPPORTER:
         return None
     return app_settings.free_owned_group_limit
 
@@ -273,8 +273,8 @@ def require_group_creation_allowed(
         raise HTTPException(
             status_code=403,
             detail=(
-                f"Free accounts can own up to {limit} {group_word}. Upgrade to "
-                "PRO from your Account page to create more."
+                f"Free accounts can own up to {limit} {group_word}. Become a "
+                "Supporter from your Account page to create more."
             ),
         )
 
@@ -386,7 +386,7 @@ def get_my_membership(
     )
     return MembershipResponse(
         billing_enabled=app_settings.billing_enabled,
-        plan=Plan.PRO if subscription is not None else Plan.FREE,
+        plan=Plan.SUPPORTER if subscription is not None else Plan.FREE,
         owned_groups=owned_group_count(session, user.id),
         owned_group_limit=owned_group_limit(app_settings, session, user.id),
         subscription=(
@@ -407,8 +407,8 @@ def get_my_membership(
         ),
         prices=(
             MembershipPrices(
-                month=app_settings.pro_price_monthly_label,
-                year=app_settings.pro_price_yearly_label,
+                month=app_settings.supporter_price_monthly_label,
+                year=app_settings.supporter_price_yearly_label,
             )
             if app_settings.billing_enabled
             else None
@@ -443,7 +443,9 @@ def start_checkout(
     if active_subscription(session, user.id) is not None:
         raise HTTPException(
             status_code=409,
-            detail="You already have PRO. Use Manage billing to change your plan.",
+            detail=(
+                "You are already a Supporter. Use Manage billing to change your plan."
+            ),
         )
     customer = session.scalar(
         sa.select(BillingCustomer)
@@ -461,9 +463,9 @@ def start_checkout(
             session.add(customer)
             session.commit()
         price_id = (
-            app_settings.stripe_price_pro_yearly
+            app_settings.stripe_price_supporter_yearly
             if payload.interval == "year"
-            else app_settings.stripe_price_pro_monthly
+            else app_settings.stripe_price_supporter_monthly
         )
         url = gateway.create_checkout_session(
             customer_id=customer.stripe_customer_id,

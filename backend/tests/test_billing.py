@@ -45,8 +45,8 @@ BILLING_ENV = {
     "APP_PUBLIC_URL": "https://planner.example",
     "STRIPE_SECRET_KEY": "sk_test_synthetic",
     "STRIPE_WEBHOOK_SECRET": "whsec_synthetic",
-    "STRIPE_PRICE_PRO_MONTHLY": "price_monthly",
-    "STRIPE_PRICE_PRO_YEARLY": "price_yearly",
+    "STRIPE_PRICE_SUPPORTER_MONTHLY": "price_monthly",
+    "STRIPE_PRICE_SUPPORTER_YEARLY": "price_yearly",
     "STRIPE_GIFT_URL": "https://buy.stripe.com/test_gift",
 }
 PERIOD_END = datetime(2026, 11, 17, tzinfo=timezone.utc)
@@ -206,7 +206,7 @@ def test_billing_settings_require_complete_stripe_configuration() -> None:
     with pytest.raises(ValidationError, match="STRIPE_WEBHOOK_SECRET"):
         _settings(STRIPE_WEBHOOK_SECRET="")
     with pytest.raises(ValidationError, match="Stripe price ID"):
-        _settings(STRIPE_PRICE_PRO_YEARLY="prod_123")
+        _settings(STRIPE_PRICE_SUPPORTER_YEARLY="prod_123")
     with pytest.raises(ValidationError, match="APP_PUBLIC_URL"):
         _settings(APP_PUBLIC_URL="https://planner.example/account")
     with pytest.raises(ValidationError, match="STRIPE_GIFT_URL"):
@@ -277,14 +277,14 @@ def test_existing_owners_above_the_limit_keep_their_groups(
 
 
 @pytest.mark.parametrize("status", ["active", "trialing", "past_due"])
-def test_pro_subscription_removes_the_group_limit(
+def test_supporter_subscription_removes_the_group_limit(
     client: TestClient, runtime: DatabaseRuntime, gm: uuid.UUID, status: str
 ) -> None:
     _own_groups(runtime, gm, 2)
     _subscribe(runtime, gm, status)
     assert _create_group(client).status_code == 201
     membership = client.get("/api/me/membership").json()
-    assert membership["plan"] == "pro"
+    assert membership["plan"] == "supporter"
     assert membership["owned_group_limit"] is None
     assert membership["subscription"]["billing_interval"] == "month"
     assert membership["can_manage_billing"] is True
@@ -322,7 +322,7 @@ def test_checkout_creates_one_customer_and_uses_the_chosen_price(
     )
 
 
-def test_checkout_refuses_existing_pro_and_portal_needs_a_customer(
+def test_checkout_refuses_existing_supporters_and_portal_needs_a_customer(
     client: TestClient, gateway: FakeGateway, runtime: DatabaseRuntime, gm: uuid.UUID
 ) -> None:
     assert client.post("/api/billing/portal").status_code == 404
@@ -372,7 +372,7 @@ def test_webhooks_sync_current_state_even_when_repeated_or_out_of_order(
     }
     assert _deliver(client, gateway, completed).status_code == 200
     assert _deliver(client, gateway, completed).status_code == 200
-    assert client.get("/api/me/membership").json()["plan"] == "pro"
+    assert client.get("/api/me/membership").json()["plan"] == "supporter"
 
     # Stripe now says the subscription is cancelled; an older "updated" event
     # delivered late still converges on that current state.
@@ -473,7 +473,7 @@ def test_export_includes_billing_and_deletion_waits_for_cancellation(
     assert exported["billing_subscriptions"][0]["status"] == "active"
 
     with Session(runtime.engine) as session:
-        with pytest.raises(AccountDeletionError, match="Cancel the PRO subscription"):
+        with pytest.raises(AccountDeletionError, match="Cancel the Supporter subscription"):
             delete_account_data(session, account_id, apply=True)
     with Session(runtime.engine) as session:
         session.execute(sa.update(BillingSubscription).values(status="canceled"))

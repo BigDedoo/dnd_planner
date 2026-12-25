@@ -1,8 +1,8 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import "./globals.css";
-import { ThemeProvider } from "@/components/ThemeProvider";
 import TermsNavigation from "@/components/TermsNavigation";
+import { themeScript } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: "DnD Planner",
@@ -16,14 +16,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body
-        className="antialiased bg-gray-50 text-gray-900 dark:bg-slate-950 dark:text-slate-100 transition-colors"
-      >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="antialiased">
         <ClerkProvider telemetry={false}>
-          <ThemeProvider>
           <TermsNavigation />
           {children}
-          </ThemeProvider>
         </ClerkProvider>
       </body>
     </html>

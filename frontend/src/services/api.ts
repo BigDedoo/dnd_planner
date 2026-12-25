@@ -63,7 +63,7 @@ export async function updateImportantSessionEmails(enabled: boolean, token?: str
 export type BillingInterval = "month" | "year";
 export interface Membership {
     billing_enabled: boolean;
-    plan: "free" | "pro";
+    plan: "free" | "supporter";
     owned_groups: number;
     owned_group_limit: number | null;
     subscription: {
@@ -298,6 +298,7 @@ export async function createGroup(
         headers,
         body: JSON.stringify(payload),
     });
+    if (res.status === 403) return groupMutationError(res, "You own as many groups as your plan allows.", GroupLimitError);
     if (!res.ok) return groupMutationError(res, "Failed to create group");
     return res.json();
 }
@@ -415,12 +416,24 @@ export async function updateOwnGroupNickname(
     return res.json();
 }
 
-async function groupMutationError(res: Response, fallback: string): Promise<never> {
+/** The change was refused, and nothing was saved, because of a rate limit. */
+export class TooManyChangesError extends Error {}
+
+async function sessionMutationError(res: Response, fallback: string): Promise<never> {
+    if (res.status !== 429) return groupMutationError(res, fallback);
+    const body = await res.json().catch(() => null);
+    throw new TooManyChangesError(body?.detail || "Too many session changes. Please try again later.");
+}
+
+/** The account already owns as many groups as its plan allows. */
+export class GroupLimitError extends Error {}
+
+async function groupMutationError(res: Response, fallback: string, ErrorType: new (message: string) => Error = Error): Promise<never> {
     const body = await res.json().catch(() => null);
     if (Array.isArray(body?.detail)) {
         throw new Error(body.detail.map((error: { msg?: string }) => error.msg || fallback).join("; "));
     }
-    throw new Error(body?.detail || fallback);
+    throw new ErrorType(body?.detail || fallback);
 }
 
 export async function updateGroupName(
@@ -632,7 +645,7 @@ export async function confirmGroupSession(
         headers,
         body: details ? JSON.stringify(details) : undefined,
     });
-    if (!res.ok) throw new Error("Failed to confirm session");
+    if (!res.ok) return sessionMutationError(res, "Failed to confirm session");
     return res.json();
 }
 
@@ -649,7 +662,7 @@ export async function updateGroupSession(
         headers,
         body: JSON.stringify(details),
     });
-    if (!res.ok) return groupMutationError(res, "Failed to update session");
+    if (!res.ok) return sessionMutationError(res, "Failed to update session");
     return res.json();
 }
 
@@ -683,7 +696,7 @@ export async function cancelGroupSession(
         method: "DELETE",
         headers,
     });
-    if (!res.ok) throw new Error("Failed to cancel confirmed session");
+    if (!res.ok) return sessionMutationError(res, "Failed to cancel confirmed session");
     return res.json();
 }
 

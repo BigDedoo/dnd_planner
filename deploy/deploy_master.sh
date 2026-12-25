@@ -578,3 +578,9 @@ printf 'Backend: healthy\n'
 printf 'Frontend: healthy\n'
 printf 'PostgreSQL: healthy\n'
 printf 'HTTPS: healthy\n'
+
+# The release is already live and recorded, so a failed cleanup is only a warning.
+if ! git_source rev-list "$target_release" \
+    | "${source_dir}/deploy/prune_releases.sh" "$target_release" "$current_release"; then
+    printf 'WARNING: old release cleanup did not finish; the deployment is not affected\n' >&2
+fi

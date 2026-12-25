@@ -20,27 +20,27 @@ export function SessionReminderForm({ value, importantEmailsEnabled = true, hasE
     onChange: (value: SessionReminderMinutes) => void; onSave: () => void;
     onImportantChange?: (enabled: boolean) => void; onImportantSave?: () => void;
 }) {
-    return <SurfacePanel className="space-y-3 p-5">
-        <h2 className="font-serif text-xl text-stone-100">Notifications</h2>
-        <p className="text-sm text-slate-400">Choose when you&apos;d like a reminder before a timed session. If you haven&apos;t RSVP&apos;d, we&apos;ll ask you to respond instead. Sessions you declined won&apos;t trigger a reminder.</p>
-        {!hasEmail && <p className="text-sm text-amber-200">Delivery requires an email on your sign-in account. No reminder or important session update can be sent until one is available.</p>}
-        <label className="block text-sm text-slate-300">Session reminder
-            <select value={value ?? "off"} onChange={event => onChange(event.target.value === "off" ? null : Number(event.target.value) as SessionReminderMinutes)} disabled={loading || saving || disabled} className="mt-2 block w-full rounded-md border border-slate-600 bg-[#141c26] px-3 py-2 text-slate-100 focus:border-amber-200/70 disabled:opacity-50">
+    return <SurfacePanel className="space-y-3 p-5 sm:p-6">
+        <h2>Notifications</h2>
+        <p className="text-sm text-muted">Choose when you&apos;d like a reminder before a timed session. If you haven&apos;t RSVP&apos;d, we&apos;ll ask you to respond instead. Sessions you declined won&apos;t trigger a reminder.</p>
+        {!hasEmail && <p className="text-sm font-semibold text-warn">Delivery requires an email on your sign-in account. No reminder or important session update can be sent until one is available.</p>}
+        <label className="field">Session reminder
+            <select value={value ?? "off"} onChange={event => onChange(event.target.value === "off" ? null : Number(event.target.value) as SessionReminderMinutes)} disabled={loading || saving || disabled} className="input">
                 {reminderOptions.map(option => <option key={option.value ?? "off"} value={option.value ?? "off"}>{option.label}</option>)}
             </select>
         </label>
-        {loading && <p role="status" className="text-sm text-slate-400">Loading reminder preference…</p>}
-        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-        {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
-        <button onClick={onSave} disabled={loading || saving || disabled} className="rounded-md bg-[#d5a75b] px-4 py-2 text-sm font-bold text-[#18140f] hover:bg-[#e4bc77] disabled:opacity-50">{saving ? "Saving…" : "Save reminder"}</button>
-        <div className="border-t border-slate-700/70 pt-4">
-            <label className="block text-sm text-slate-300">Important session updates by email
-                <select value={importantEmailsEnabled ? "on" : "off"} onChange={event => onImportantChange(event.target.value === "on")} disabled={loading || saving || disabled} className="mt-2 block w-full rounded-md border border-slate-600 bg-[#141c26] px-3 py-2 text-slate-100 focus:border-amber-200/70 disabled:opacity-50">
+        {loading && <p role="status" className="text-sm text-muted">Loading reminder preference…</p>}
+        {error && <p role="alert" data-tone="bad" className="message">{error}</p>}
+        {notice && <p role="status" data-tone="good" className="message">{notice}</p>}
+        <button onClick={onSave} disabled={loading || saving || disabled} className="btn btn-primary">{saving ? "Saving…" : "Save reminder"}</button>
+        <div className="border-t border-line pt-4">
+            <label className="field">Important session updates by email
+                <select value={importantEmailsEnabled ? "on" : "off"} onChange={event => onImportantChange(event.target.value === "on")} disabled={loading || saving || disabled} className="input">
                     <option value="on">On</option><option value="off">Off</option>
                 </select>
             </label>
-            <p className="mt-2 text-sm text-slate-400">Receive an email when a session is scheduled, changed, or cancelled.</p>
-            <button onClick={onImportantSave} disabled={loading || saving || disabled} className="mt-3 rounded-md border border-amber-200/50 px-4 py-2 text-sm font-semibold text-amber-100 hover:bg-amber-200/10 disabled:opacity-50">{saving ? "Saving…" : "Save email updates"}</button>
+            <p className="mt-2 text-sm text-muted">Receive an email when a session is scheduled, changed, or cancelled.</p>
+            <button onClick={onImportantSave} disabled={loading || saving || disabled} className="btn mt-3">{saving ? "Saving…" : "Save email updates"}</button>
         </div>
     </SurfacePanel>;
 }

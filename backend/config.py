@@ -79,21 +79,21 @@ class Settings(BaseSettings):
     stripe_webhook_secret: SecretStr | None = Field(
         default=None, validation_alias="STRIPE_WEBHOOK_SECRET", repr=False
     )
-    stripe_price_pro_monthly: str = Field(
-        default="", validation_alias="STRIPE_PRICE_PRO_MONTHLY"
+    stripe_price_supporter_monthly: str = Field(
+        default="", validation_alias="STRIPE_PRICE_SUPPORTER_MONTHLY"
     )
-    stripe_price_pro_yearly: str = Field(
-        default="", validation_alias="STRIPE_PRICE_PRO_YEARLY"
+    stripe_price_supporter_yearly: str = Field(
+        default="", validation_alias="STRIPE_PRICE_SUPPORTER_YEARLY"
     )
     stripe_automatic_tax: bool = Field(
         default=False, validation_alias="STRIPE_AUTOMATIC_TAX"
     )
     # Shown on the Account page only; Stripe Checkout charges the price IDs.
-    pro_price_monthly_label: str = Field(
-        default="€3.90", validation_alias="PRO_PRICE_MONTHLY_LABEL"
+    supporter_price_monthly_label: str = Field(
+        default="€3.90", validation_alias="SUPPORTER_PRICE_MONTHLY_LABEL"
     )
-    pro_price_yearly_label: str = Field(
-        default="€39", validation_alias="PRO_PRICE_YEARLY_LABEL"
+    supporter_price_yearly_label: str = Field(
+        default="€39", validation_alias="SUPPORTER_PRICE_YEARLY_LABEL"
     )
     stripe_gift_url: str = Field(default="", validation_alias="STRIPE_GIFT_URL")
 
@@ -108,8 +108,8 @@ class Settings(BaseSettings):
             if secret is None or not secret.get_secret_value().strip():
                 raise ValueError(f"{name} is required when billing is enabled")
         for name, price in (
-            ("STRIPE_PRICE_PRO_MONTHLY", self.stripe_price_pro_monthly),
-            ("STRIPE_PRICE_PRO_YEARLY", self.stripe_price_pro_yearly),
+            ("STRIPE_PRICE_SUPPORTER_MONTHLY", self.stripe_price_supporter_monthly),
+            ("STRIPE_PRICE_SUPPORTER_YEARLY", self.stripe_price_supporter_yearly),
         ):
             if not price.startswith("price_"):
                 raise ValueError(f"{name} must be a Stripe price ID")

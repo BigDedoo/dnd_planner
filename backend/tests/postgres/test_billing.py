@@ -30,8 +30,8 @@ def api(postgres_database_url, db_session):
             APP_PUBLIC_URL="https://planner.example",
             STRIPE_SECRET_KEY="sk_test_synthetic",
             STRIPE_WEBHOOK_SECRET="whsec_synthetic",
-            STRIPE_PRICE_PRO_MONTHLY="price_monthly",
-            STRIPE_PRICE_PRO_YEARLY="price_yearly",
+            STRIPE_PRICE_SUPPORTER_MONTHLY="price_monthly",
+            STRIPE_PRICE_SUPPORTER_YEARLY="price_yearly",
         ),
         runtime,
     )
@@ -40,7 +40,7 @@ def api(postgres_database_url, db_session):
         yield client, user
 
 
-def test_free_limit_and_pro_subscription_on_postgres(api, db_session):
+def test_free_limit_and_supporter_subscription_on_postgres(api, db_session):
     client, user = api
     assert client.post("/api/groups", json={"name": "One"}).status_code == 201
     blocked = client.post("/api/groups", json={"name": "Two"})
@@ -67,6 +67,6 @@ def test_free_limit_and_pro_subscription_on_postgres(api, db_session):
     db_session.commit()
     assert client.post("/api/groups", json={"name": "Two"}).status_code == 201
     membership = client.get("/api/me/membership").json()
-    assert membership["plan"] == "pro"
+    assert membership["plan"] == "supporter"
     assert membership["owned_groups"] == 2
     assert membership["subscription"]["billing_interval"] == "year"

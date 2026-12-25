@@ -1,4 +1,4 @@
-"""Store Stripe customers and subscription state for PRO memberships."""
+"""Store Stripe customers and subscription state for Supporter memberships."""
 
 import sqlalchemy as sa
 from alembic import op

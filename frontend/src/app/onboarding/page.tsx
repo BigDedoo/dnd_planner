@@ -3,13 +3,10 @@
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { UserButton, useAuth } from "@clerk/nextjs";
-import { Sparkles } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { AppBrand } from "@/components/AppShell";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { CenteredCard, CenteredPage } from "@/components/CenteredPage";
 import TermsAcceptanceControl from "@/components/TermsAcceptanceControl";
-import LegalLinks from "@/components/LegalLinks";
 import {
     completeOnboarding,
     fetchOnboardingStatus,
@@ -20,7 +17,7 @@ import { safeOnboardingNext } from "@/lib/onboarding";
 
 export default function OnboardingPage() {
     return (
-        <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-slate-950" />}>
+        <Suspense fallback={<div className="min-h-screen" />}>
             <OnboardingForm />
         </Suspense>
     );
@@ -91,37 +88,23 @@ function OnboardingForm() {
     };
 
     return (
-        <div className="min-h-screen bg-[#111820] text-slate-100">
-            <header className="border-b border-slate-700/70 bg-[#141c26]/95 backdrop-blur-xl">
-                <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-6">
-                    <AppBrand />
-                    <div className="flex items-center gap-3"><ThemeToggle /><UserButton /></div>
-                </div>
-            </header>
-            <main className="mx-auto flex min-h-[calc(100vh-56px)] max-w-lg items-center px-6 py-10">
-                <div className="w-full rounded-xl border border-slate-700/80 bg-[#1a232e] p-7 shadow-[0_20px_45px_rgba(0,0,0,0.28)]">
-                    <div className="mb-6 flex size-11 items-center justify-center rounded-lg border border-amber-200/25 bg-amber-200/10 text-amber-200"><Sparkles size={21} /></div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-200/65">One last step</p>
-                    <h1 className="mt-1 font-serif text-3xl font-bold text-stone-100">{status?.linked ? "Review the Terms of Use" : "Welcome to DnD Planner"}</h1>
-
-                    {isLoading ? (
-                        <p className="mt-5 text-sm text-slate-400">Preparing your profile…</p>
-                    ) : status && (
-                        <form onSubmit={handleCreate} className="mt-5">
-                            {status.linked ? <p className="text-sm text-slate-400">Your existing profile is ready. Please review and agree to the current Terms before returning to the planner. You do not need to create a new profile.</p> : <>
-                                <p className="text-sm text-slate-400">Choose the name you use across DnD Planner. You can set a different nickname in each group later.</p>
-                                <label className="mt-6 block text-xs font-bold text-slate-200">Display name<input required autoFocus value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} className="mt-1.5 w-full rounded-md border border-slate-600 bg-[#111820] px-3 py-2.5 text-sm text-slate-100 outline-none transition focus:border-amber-200/70" /></label>
-                            </>}
-                            {!status.terms_accepted && <TermsAcceptanceControl checked={agreed} onChange={setAgreed} disabled={isSubmitting} version={status.current_terms_version} />}
-                            <button disabled={isSubmitting || (!status.terms_accepted && !agreed)} className="mt-6 w-full rounded-md bg-[#d5a75b] px-4 py-2.5 text-xs font-bold text-[#18140f] transition hover:bg-[#e4bc77] disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? "Saving…" : "Continue"}</button>
-                        </form>
-                    )}
-
-                    {error && <p role="alert" className="mt-4 text-xs font-semibold text-rose-300">{error}</p>}
-                    <p className="mt-5 text-xs leading-5 text-slate-400">Not ready to agree? Use your account menu to sign out. <Link href="/account" className="text-amber-200 underline">Account / Data</Link> and <Link href="/support" className="text-amber-200 underline">Support</Link> remain available.</p>
-                    <div className="mt-6 border-t border-slate-700 pt-5"><LegalLinks /></div>
-                </div>
-            </main>
-        </div>
+        <CenteredPage headerTools={<span className="account-slot"><UserButton /></span>}>
+            <CenteredCard kicker="One last step" title={status?.linked ? "Review the Terms of Use" : "Welcome to DnD Planner"}>
+                {isLoading ? (
+                    <p className="text-muted">Preparing your profile…</p>
+                ) : status && (
+                    <form onSubmit={handleCreate} className="grid gap-5">
+                        {status.linked ? <p className="text-muted">Your existing profile is ready. Please review and agree to the current Terms before returning to the planner. You do not need to create a new profile.</p> : <>
+                            <p className="text-muted">Choose the name you use across DnD Planner. You can set a different nickname in each group later.</p>
+                            <label className="field">Display name<input required autoFocus value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} className="input" /></label>
+                        </>}
+                        {!status.terms_accepted && <TermsAcceptanceControl checked={agreed} onChange={setAgreed} disabled={isSubmitting} version={status.current_terms_version} />}
+                        <button disabled={isSubmitting || (!status.terms_accepted && !agreed)} className="btn btn-primary">{isSubmitting ? "Saving…" : "Continue"}</button>
+                    </form>
+                )}
+                {error && <p role="alert" data-tone="bad" className="message mt-4">{error}</p>}
+                <p className="mt-5 text-sm text-muted">Not ready to agree? Use your account menu to sign out. <Link href="/account" className="link">Account / Data</Link> and <Link href="/support" className="link">Support</Link> remain available.</p>
+            </CenteredCard>
+        </CenteredPage>
     );
 }

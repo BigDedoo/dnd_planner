@@ -12,11 +12,13 @@ export function rankBestDates(
     entries: Availability[],
     memberCount: number,
     fromDay: string,
+    /** Days that already have a session in this group. */
+    takenDays: ReadonlySet<string> = new Set(),
     limit = 3
 ): BestDateRecommendation[] {
     const byDay = new Map<string, BestDateRecommendation>();
     for (const entry of entries) {
-        if (entry.date < fromDay) continue;
+        if (entry.date < fromDay || takenDays.has(entry.date)) continue;
         const current = byDay.get(entry.date) ?? {
             day: entry.date,
             available: 0,
@@ -47,10 +49,6 @@ export function bestDateReason(
     recommendation: BestDateRecommendation,
     memberCount: number
 ): string {
-    if (recommendation.available === memberCount) {
-        return `${recommendation.available}/${memberCount} available`;
-    }
-    const parts = [`${recommendation.available} available`];
-    if (recommendation.maybe > 0) parts.push(`${recommendation.maybe} maybe`);
-    return parts.join(", ");
+    const free = `${recommendation.available}/${memberCount} free`;
+    return recommendation.maybe > 0 ? `${free} · ${recommendation.maybe} maybe` : free;
 }

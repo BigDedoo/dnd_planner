@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from .models import (
-    PRO_SUBSCRIPTION_STATUSES,
+    SUPPORTER_SUBSCRIPTION_STATUSES,
     Account,
     AccountIdentity,
     Availability,
@@ -380,7 +380,7 @@ def delete_account_data(
                     .select_from(BillingSubscription)
                     .where(
                         BillingSubscription.user_id == user.id,
-                        BillingSubscription.status.in_(PRO_SUBSCRIPTION_STATUSES),
+                        BillingSubscription.status.in_(SUPPORTER_SUBSCRIPTION_STATUSES),
                     )
                 )
             )
@@ -388,7 +388,7 @@ def delete_account_data(
             if owners:
                 blocker = "Transfer ownership or delete owned groups first."
             elif paying:
-                blocker = "Cancel the PRO subscription in Stripe first."
+                blocker = "Cancel the Supporter subscription in Stripe first."
             summary = {
                 "account_id": str(account_id),
                 "user_id": str(user.id) if user else None,

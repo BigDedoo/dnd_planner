@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import jwt
 import pytest
 import sqlalchemy as sa
 from clerk_backend_api.security.types import (
@@ -24,6 +25,7 @@ from backend.auth import (
     VerifiedClerkSession,
     resolve_or_provision_account,
 )
+from backend.clerk_keys import ClerkSigningKeys
 from backend.clerk_profile import ClerkProfile
 from backend.config import Settings
 from backend.db import DatabaseRuntime
@@ -205,9 +207,16 @@ def test_clerk_rejected_authentication_states_return_401(
     assert client.get("/api/me", headers=_authorization(token)).status_code == 401
 
 
+def _token_and_keys() -> tuple[str, ClerkSigningKeys]:
+    """A token naming a known key; the SDK is faked, so nothing checks it."""
+    token = jwt.encode({}, "x" * 32, algorithm="HS256", headers={"kid": "key_1"})
+    return token, ClerkSigningKeys(fetch=lambda secret_key: {"key_1": "public-key"})
+
+
 def test_official_clerk_authenticator_enforces_session_only_and_authorized_parties() -> (
     None
 ):
+    token, signing_keys = _token_and_keys()
     captured: dict[str, Any] = {}
 
     def fake_authenticate_request(
@@ -227,7 +236,7 @@ def test_official_clerk_authenticator_enforces_session_only_and_authorized_parti
             "type": "http",
             "method": "GET",
             "path": "/api/me",
-            "headers": [(b"authorization", b"Bearer verified-session-token")],
+            "headers": [(b"authorization", f"Bearer {token}".encode())],
         }
     )
     app_settings = Settings(
@@ -236,16 +245,17 @@ def test_official_clerk_authenticator_enforces_session_only_and_authorized_parti
         CLERK_AUTHORIZED_PARTIES=["https://planner.example"],
     )
 
-    verified = ClerkSDKRequestAuthenticator(fake_authenticate_request).authenticate(
-        request,
-        app_settings,
-    )
+    verified = ClerkSDKRequestAuthenticator(
+        fake_authenticate_request, signing_keys
+    ).authenticate(request, app_settings)
 
     assert verified.subject == "user_verified"
     options = captured["options"]
     assert options.accepts_token == ["session_token"]
     assert options.authorized_parties == ["https://planner.example"]
-    assert options.secret_key == "sk_test_not_a_real_secret"
+    # Without the secret the SDK cannot call Clerk while it checks a token.
+    assert options.jwt_key == "public-key"
+    assert options.secret_key is None
 
 
 @pytest.mark.parametrize(
@@ -258,13 +268,18 @@ def test_official_clerk_authenticator_enforces_session_only_and_authorized_parti
 def test_official_clerk_authenticator_rejects_invalid_sdk_state(
     state: RequestState,
 ) -> None:
-    request = Request({"type": "http", "headers": []})
+    token, signing_keys = _token_and_keys()
+    request = Request(
+        {"type": "http", "headers": [(b"authorization", f"Bearer {token}".encode())]}
+    )
     app_settings = Settings(
         _env_file=None,
         CLERK_SECRET_KEY="sk_test_not_a_real_secret",
         CLERK_AUTHORIZED_PARTIES=["https://planner.example"],
     )
-    authenticator = ClerkSDKRequestAuthenticator(lambda request, options: state)
+    authenticator = ClerkSDKRequestAuthenticator(
+        lambda request, options: state, signing_keys
+    )
     with pytest.raises(ClerkAuthenticationError, match="authentication failed"):
         authenticator.authenticate(request, app_settings)
 

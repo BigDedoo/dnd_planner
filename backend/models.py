@@ -925,7 +925,7 @@ class LegacyProfileRecovery(Base):
 
 
 class BillingCustomer(Base):
-    """The Stripe customer that pays for one DnD user's PRO membership."""
+    """The Stripe customer that pays for one DnD user's Supporter membership."""
 
     __tablename__ = "billing_customers"
     __table_args__ = (
@@ -952,9 +952,9 @@ class BillingCustomer(Base):
     )
 
 
-# past_due keeps PRO while Stripe retries the payment; Stripe moves the
+# past_due keeps the membership while Stripe retries the payment; Stripe moves the
 # subscription to canceled or unpaid when its retry schedule gives up.
-PRO_SUBSCRIPTION_STATUSES = frozenset({"active", "trialing", "past_due"})
+SUPPORTER_SUBSCRIPTION_STATUSES = frozenset({"active", "trialing", "past_due"})
 
 
 class BillingSubscription(Base):
