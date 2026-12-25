@@ -364,6 +364,7 @@ select.input:disabled {
 .choices [aria-pressed="true"][data-tone="good"] { background: var(--good-soft); color: var(--good); }
 .choices [aria-pressed="true"][data-tone="warn"] { background: var(--warn-soft); color: var(--warn); }
 .choices [aria-pressed="true"][data-tone="bad"] { background: var(--bad-soft); color: var(--bad); }
+.choices [aria-pressed="true"][data-tone="accent"] { background: var(--tint); color: var(--accent); }
 
 .choices button:disabled {
   cursor: default;
@@ -373,6 +374,53 @@ select.input:disabled {
 .text-tone[data-tone="good"] { color: var(--good); }
 .text-tone[data-tone="warn"] { color: var(--warn); }
 .text-tone[data-tone="bad"] { color: var(--bad); }
+
+/* Membership plans */
+.plans {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 14px;
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--cell);
+}
+
+.plan[data-current] {
+  border-color: var(--accent);
+}
+
+.plan-price {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.plan ul {
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+}
+
+.plan li {
+  display: flex;
+  gap: 8px;
+}
+
+.plan li svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--good);
+}
+
+@media (max-width: 640px) {
+  .plans { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Windows */
 .modal {

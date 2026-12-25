@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
-import { ArrowRight, CalendarDays, ChevronRight, Crown, KeyRound, Plus } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronRight, Crown, Heart, KeyRound, Plus } from "lucide-react";
 
 import { AppPage } from "@/components/AppShell";
 import { ReplyChoices } from "@/components/Choices";
@@ -24,6 +24,7 @@ import {
     fetchMyConfirmedSessions,
     fetchMyGroups,
     fetchOnboardingStatus,
+    GroupLimitError,
     joinGroupWithCode,
     type MyConfirmedSession,
     type MyGroup,
@@ -166,21 +167,24 @@ function GroupCard({ group, groups }: { group: MyGroup; groups: MyGroup[] }) {
 function useGroupForm(send: () => Promise<{ id: string }>, fallback: string) {
     const router = useRouter();
     const [error, setError] = useState<string | null>(null);
+    const [isAtLimit, setIsAtLimit] = useState(false);
     const [sending, setSending] = useState(false);
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (sending) return;
         setSending(true);
         setError(null);
+        setIsAtLimit(false);
         try {
             const group = await send();
             router.push(`/groups/${group.id}`);
         } catch (failure) {
             setError(failure instanceof Error ? failure.message : fallback);
+            setIsAtLimit(failure instanceof GroupLimitError);
             setSending(false);
         }
     };
-    return { error, sending, submit };
+    return { error, isAtLimit, sending, submit };
 }
 
 function CreateGroupDialog({ onClose }: { onClose: () => void }) {
@@ -188,7 +192,7 @@ function CreateGroupDialog({ onClose }: { onClose: () => void }) {
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
     const [nickname, setNickname] = useState("");
-    const { error, sending, submit } = useGroupForm(async () => {
+    const { error, isAtLimit, sending, submit } = useGroupForm(async () => {
         if (!name.trim()) throw new Error("A group name is required.");
         return createGroup({ name, description: description || undefined, nickname: nickname || undefined }, await getToken());
     }, "Could not create the group.");
@@ -201,6 +205,7 @@ function CreateGroupDialog({ onClose }: { onClose: () => void }) {
                 <label className="field"><span>Description <small>(optional)</small></span><textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={3} className="input" /></label>
                 <label className="field"><span>Your name in this group <small>(optional)</small></span><input value={nickname} onChange={(event) => setNickname(event.target.value)} maxLength={120} className="input" /></label>
                 {error && <p role="alert" data-tone="bad" className="message">{error}</p>}
+                {isAtLimit && <Link href="/account" className="btn"><Heart size={17} aria-hidden="true" />Become a Supporter</Link>}
                 <button disabled={sending} className="btn btn-primary">{sending ? "Creating…" : "Create group"}</button>
             </form>
         </Modal>

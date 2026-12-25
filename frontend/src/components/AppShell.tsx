@@ -2,11 +2,13 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { UserButton } from "@clerk/nextjs";
-import { CalendarDays, ChevronRight, Menu, UserRound, Users } from "lucide-react";
+import { useAuth, UserButton } from "@clerk/nextjs";
+import { CalendarDays, ChevronRight, Heart, Menu, UserRound, Users } from "lucide-react";
 
+import MembershipSettings from "@/components/MembershipSettings";
 import { Modal } from "@/components/Modal";
 import { SiteFooter, SiteHeader } from "@/components/SiteFrame";
+import { useSupportOffer } from "@/lib/useSupportOffer";
 
 type Section = "groups" | "schedule" | "account";
 
@@ -15,8 +17,15 @@ const sections = [
     { id: "schedule", href: "/schedule", label: "My schedule", Icon: CalendarDays },
 ] as const;
 
+// The full name, because "Support" alone is the help page in the footer.
+const SUPPORT = "Support DnD Planner";
+
 export function AppHeader({ active }: { active?: Section }) {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [isSupportOpen, setIsSupportOpen] = useState(false);
+    const { getToken } = useAuth();
+    // The account page has the same choices in its first section.
+    const offer = useSupportOffer(active !== "account");
 
     return (
         <SiteHeader
@@ -28,6 +37,7 @@ export function AppHeader({ active }: { active?: Section }) {
                     ))}
                 </nav>
             }
+            action={offer && <button type="button" onClick={() => setIsSupportOpen(true)} className="btn wide-only"><Heart size={17} aria-hidden="true" className="text-accent" />{SUPPORT}</button>}
         >
             <Link href="/account" aria-label="Account / Data" title="Account / Data" aria-current={active === "account" ? "page" : undefined} className="btn-icon wide-only"><UserRound size={20} aria-hidden="true" /></Link>
             <span className="account-slot"><UserButton /></span>
@@ -40,8 +50,20 @@ export function AppHeader({ active }: { active?: Section }) {
                             <ChevronRight size={17} aria-hidden="true" />
                         </Link>
                     ))}
+                    {/* Last, so nothing moves if it appears late. */}
+                    {offer && (
+                        <button type="button" onClick={() => { setIsMenuOpen(false); setIsSupportOpen(true); }}>
+                            <span className="inline-flex items-center gap-2.5"><Heart size={18} aria-hidden="true" />{SUPPORT}</span>
+                            <ChevronRight size={17} aria-hidden="true" />
+                        </button>
+                    )}
                 </nav>
             </Modal>
+            {offer && (
+                <Modal open={isSupportOpen} title={SUPPORT} onClose={() => setIsSupportOpen(false)}>
+                    <MembershipSettings initial={offer} getToken={getToken} onlySupporter />
+                </Modal>
+            )}
         </SiteHeader>
     );
 }
