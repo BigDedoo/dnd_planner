@@ -2,8 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MembershipPanel } from "../components/MembershipSettings";
+import { canSupport } from "./useCanSupport";
 import { createGroup, fetchMembership, GroupLimitError, openBillingPortal, startMembershipCheckout, type Membership } from "../services/api";
 
+vi.mock("@clerk/nextjs", () => ({ useAuth: vi.fn() }));
 vi.mock("@/components/AppShell", () => ({ SurfacePanel: "section" }));
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,6 +32,12 @@ describe("membership", () => {
         expect(html).toContain("€3.90 a month or €39 a year");
         expect(html).toContain("Own up to 2 groups");
         expect(html).toContain('href="https://buy.stripe.com/test_gift"');
+    });
+
+    it("invites people to support the site only while payments are on and they are not a Supporter", () => {
+        expect(canSupport(free)).toBe(true);
+        expect(canSupport(supporter)).toBe(false);
+        expect(canSupport({ ...free, billing_enabled: false })).toBe(false);
     });
 
     it("hides the gift card without a Payment Link and thanks gift givers", () => {

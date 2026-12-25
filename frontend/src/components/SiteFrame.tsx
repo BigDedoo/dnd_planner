@@ -15,13 +15,15 @@ export function Brand({ href }: { href: string }) {
     );
 }
 
-export function SiteHeader({ homeHref = "/", nav, children }: { homeHref?: string; nav?: ReactNode; children?: ReactNode }) {
+/** `action` comes first on the right, so it can appear late without moving anything. */
+export function SiteHeader({ homeHref = "/", nav, action, children }: { homeHref?: string; nav?: ReactNode; action?: ReactNode; children?: ReactNode }) {
     return (
         <header className="site-header">
             <div className="page">
                 <Brand href={homeHref} />
                 {nav}
                 <div className="header-tools">
+                    {action}
                     <ThemeToggle />
                     {children}
                 </div>
