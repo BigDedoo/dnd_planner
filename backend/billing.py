@@ -115,8 +115,13 @@ def snapshot_from_stripe(subscription: Any) -> SubscriptionSnapshot:
     interval = _get(_get(price, "recurring"), "interval")
     # Newer Stripe API versions report the period on the item, older ones on
     # the subscription itself.
-    period_end = _get(first_item, "current_period_end") or _get(
-        subscription, "current_period_end"
+    # A cancellation made in the Customer Portal sets cancel_at, the day access
+    # ends, and leaves cancel_at_period_end false.
+    cancel_at = _get(subscription, "cancel_at")
+    period_end = (
+        cancel_at
+        or _get(first_item, "current_period_end")
+        or _get(subscription, "current_period_end")
     )
     metadata = _get(subscription, "metadata") or {}
     return SubscriptionSnapshot(
@@ -130,7 +135,9 @@ def snapshot_from_stripe(subscription: Any) -> SubscriptionSnapshot:
             if period_end
             else None
         ),
-        cancel_at_period_end=bool(_get(subscription, "cancel_at_period_end")),
+        cancel_at_period_end=bool(
+            cancel_at or _get(subscription, "cancel_at_period_end")
+        ),
         metadata_user_id=_get(metadata, "dnd_user_id"),
     )
 

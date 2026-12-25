@@ -459,6 +459,23 @@ def test_snapshot_reads_item_period_and_price_interval() -> None:
     )
 
 
+def test_snapshot_reads_a_cancellation_made_in_the_customer_portal() -> None:
+    renewal = int(PERIOD_END.timestamp())
+    subscription = {
+        "id": "sub_1",
+        "customer": "cus_1",
+        "status": "active",
+        "cancel_at": renewal,
+        "cancel_at_period_end": False,
+        "items": {"data": [{"price": "price_monthly", "current_period_end": renewal}]},
+    }
+    cancelled = snapshot_from_stripe(subscription)
+    assert cancelled.cancel_at_period_end is True
+    assert cancelled.current_period_end == PERIOD_END
+    reactivated = snapshot_from_stripe({**subscription, "cancel_at": None})
+    assert reactivated.cancel_at_period_end is False
+
+
 def test_export_includes_billing_and_deletion_waits_for_cancellation(
     runtime: DatabaseRuntime, gm: uuid.UUID
 ) -> None:

@@ -43,6 +43,9 @@ hides the Membership section.
    - Configure and save the Customer Portal (Settings > Billing > Customer
      portal): allow cancelling, updating payment methods, viewing invoices and
      switching between the two prices.
+   - In the Checkout settings, limit customers to one subscription, so two open
+     checkout pages cannot lead to two subscriptions
+     (https://docs.stripe.com/payments/checkout/limit-subscriptions).
    - Optional one-time gift: create a "customer chooses price" product
      (€5 suggested, €3 minimum) and a Payment Link for it, redirecting after
      payment to `https://dnd-planner.dedoo.fr/account?support=thanks`. It needs
