@@ -1,0 +1,168 @@
+/* Every colour of the site comes from these variables. Dark is the default;
+   lib/theme.ts adds .light to <html> when someone chooses the light theme. */
+:root {
+  color-scheme: dark;
+  --page: #0d1420;
+  --bar: #101824;
+  --card: #161f2e;
+  --cell: #101926;
+  --line: #303d50;
+  --edge: #8492a8;
+  --ink: #f7f5ef;
+  --muted: #b3bfd1;
+  --accent: #f3c878;
+  --tint: #332d27;
+  --button: #f5ca7a;
+  --on-button: #241a0b;
+  --good: #80e0bd;
+  --good-soft: #183b38;
+  --warn: #fbd180;
+  --warn-soft: #453723;
+  --bad: #ffa4a6;
+  --bad-soft: #462733;
+  --focus: #78dafe;
+  --today: #93cdfb;
+  --radius: 16px;
+  --pad: 22px;
+  --font-heading: Georgia, "Noto Serif", "Times New Roman", serif;
+
+  /* The sign-in windows and the account menu follow the same theme. */
+  --clerk-color-background: var(--card);
+  --clerk-color-foreground: var(--ink);
+  --clerk-color-muted: var(--cell);
+  --clerk-color-muted-foreground: var(--muted);
+  --clerk-color-primary: var(--button);
+  --clerk-color-primary-foreground: var(--on-button);
+  --clerk-color-neutral: var(--ink);
+  --clerk-color-input: var(--page);
+  --clerk-color-input-foreground: var(--ink);
+  --clerk-color-danger: var(--bad);
+  --clerk-color-ring: var(--focus);
+}
+
+:root.light {
+  color-scheme: light;
+  --page: #f4f3ef;
+  --bar: #fffefa;
+  --card: #fffefa;
+  --cell: #f7f7f4;
+  --line: #d8d8d1;
+  --edge: #7b8594;
+  --ink: #14233b;
+  --muted: #505d70;
+  --accent: #854713;
+  --tint: #fff0cf;
+  --button: #854713;
+  --on-button: #ffffff;
+  --good: #106149;
+  --good-soft: #d8f1e7;
+  --warn: #754712;
+  --warn-soft: #ffebbe;
+  --bad: #9f303a;
+  --bad-soft: #ffe6e8;
+  --focus: #0070cd;
+  --today: #115d99;
+}
+
+/* Blocks with a landscape stay dark in both themes. */
+.night {
+  color-scheme: dark;
+  background: #111b2c;
+  color: var(--ink);
+  --card: #1c293c;
+  --cell: #101a2b;
+  --line: #53617a;
+  --edge: #8492a8;
+  --ink: #fff8e9;
+  --muted: #d0daec;
+  --accent: #ffd485;
+  --button: #f4c778;
+  --on-button: #191409;
+  --good: #80e0bd;
+  --good-soft: #183b38;
+  --warn: #fbd180;
+  --warn-soft: #453723;
+  --bad: #ffa4a6;
+  --bad-soft: #462733;
+  --focus: #78dafe;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-cell: var(--cell);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-tint: var(--tint);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+}
+
+@media (max-width: 1150px) {
+  :root { --pad: 16px; }
+}
+
+@media (max-width: 570px) {
+  :root { --pad: 15px; }
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    scroll-padding: 12px;
+  }
+
+  body {
+    min-height: 100vh;
+    background: var(--page);
+    color: var(--ink);
+    font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
+
+  h1, h2 {
+    font: 700 23px/1.15 var(--font-heading);
+    letter-spacing: -0.03em;
+    overflow-wrap: break-word;
+  }
+
+  h1 {
+    font-size: 38px;
+  }
+
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  svg {
+    flex: none;
+  }
+
+  button:not(:disabled), select:not(:disabled), summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+
+  ::selection {
+    background: #d5a75b6b;
+  }
+
+  @media (max-width: 920px) {
+    h1 {
+      font-size: 30px;
+    }
+  }
+}

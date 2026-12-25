@@ -23,7 +23,15 @@ describe("best-date recommendations", () => {
             "2026-08-30",
             "2026-08-28",
         ]);
-        expect(bestDateReason(ranked[1], 3)).toBe("1 available, 1 maybe");
+        expect(bestDateReason(ranked[1], 3)).toBe("1/3 free · 1 maybe");
+        expect(bestDateReason(ranked[0], 3)).toBe("2/3 free");
+    });
+
+    it("leaves out days that already have a session in this group", () => {
+        const rows = ["2026-08-28", "2026-08-29"].map((date) => ({
+            group_id: "group-id", group_name: "G", user_name: "U", date, status: "Available",
+        }));
+        expect(rankBestDates(rows, 1, "2026-08-01", new Set(["2026-08-28"])).map((entry) => entry.day)).toEqual(["2026-08-29"]);
     });
 
     it("excludes past dates", () => {

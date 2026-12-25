@@ -1,9 +1,6 @@
 import { SignIn } from "@clerk/nextjs";
+import { CenteredPage } from "@/components/CenteredPage";
 
 export default function SignInPage() {
-  return (
-    <div className="flex min-h-screen items-center justify-center">
-      <SignIn />
-    </div>
-  );
+  return <CenteredPage><SignIn /></CenteredPage>;
 }

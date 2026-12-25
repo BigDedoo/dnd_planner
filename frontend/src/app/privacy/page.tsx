@@ -9,7 +9,7 @@ export const metadata = { title: "Privacy Policy | DnD Planner" };
 export default function PrivacyPage() {
     const operator = legalDetails();
     return <PublicInfoPage title="Privacy Policy">
-        <p className="text-xs text-slate-400">Last updated 26 September 2026 · Information, not a consent agreement</p>
+        <p className="text-[13px]">Last updated 26 September 2026 · Information, not a consent agreement</p>
         <section><h2>Who is responsible</h2><p>The DnD Planner operator is the controller of personal data used to run the planner: {operator.operatorName || missingLegalDetail}. See the <Link href="/legal">Legal Notice</Link> for identity and contact details. Use <Link href="/support#privacy-rights">Support</Link> for privacy questions and requests.</p></section>
         <section><h2>What the app processes</h2>
             <p>Clerk handles sign-in. DnD Planner receives a verified authentication identity and stores an internal account ID, provider identity link, and email, username and display name when supplied. A linked planner profile includes a display name and timezone. Account records also contain the version and time of explicit Terms acceptance.</p>

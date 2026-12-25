@@ -1,42 +1,50 @@
-import { Info } from "lucide-react";
+"use client";
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useState } from "react";
+import { Check, ChevronDown, Globe, Users } from "lucide-react";
+
+import { Modal } from "@/components/Modal";
 import { availabilityModeChoices } from "@/lib/availabilityMode";
 import type { AvailabilityMode } from "@/services/api";
 
-export function AvailabilityModeControl({ mode, updating, error, notice, onSwitch }: {
+/** Says which answers this group uses, and changes it. */
+export function AvailabilityModeControl({ mode, updating, error, onSwitch }: {
     mode: AvailabilityMode;
     updating: boolean;
     error: string | null;
-    notice: string | null;
+    onSwitch: (mode: AvailabilityMode) => Promise<boolean>;
+}) {
+    const [isOpen, setIsOpen] = useState(false);
+    const Icon = mode === "global" ? Globe : Users;
+
+    return <>
+        <button type="button" onClick={() => setIsOpen(true)} aria-haspopup="dialog" aria-label={`Availability mode: ${mode === "global" ? "Global" : "This group"}`} className="btn-text shrink-0">
+            <Icon size={15} aria-hidden="true" />{mode === "global" ? "Global" : "This group"}<ChevronDown size={14} aria-hidden="true" />
+        </button>
+        <Modal open={isOpen} title="My availability" onClose={() => setIsOpen(false)}>
+            <AvailabilityModeChoices mode={mode} updating={updating} error={error} onSwitch={(next) => {
+                void onSwitch(next).then((done) => { if (done) setIsOpen(false); });
+            }} />
+        </Modal>
+    </>;
+}
+
+export function AvailabilityModeChoices({ mode, updating, error, onSwitch }: {
+    mode: AvailabilityMode;
+    updating: boolean;
+    error: string | null;
     onSwitch: (mode: AvailabilityMode) => void;
 }) {
-    return <div className="mb-3 min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Availability</h3>
-            <div className="flex min-w-0 items-center gap-1.5">
-                <Select value={mode} onValueChange={(value) => {
-                    if (value !== mode) onSwitch(value as AvailabilityMode);
-                }} disabled={updating}>
-                    <SelectTrigger size="sm" aria-label="Availability mode" className="h-8 border-slate-600 bg-[#141c26] px-2.5 text-xs font-semibold text-amber-100 hover:border-amber-200/40 focus-visible:ring-amber-200/50">
-                        <SelectValue>{mode === "global" ? "🌐 Global" : "👥 This group"}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent position="popper" align="end" className="border-slate-600 bg-[#1c2632] text-slate-100">
-                        {availabilityModeChoices.map((choice) => <SelectItem key={choice.value} value={choice.value} className="text-xs focus:bg-amber-200/10 focus:text-amber-100">{choice.label}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <div className="group relative shrink-0">
-                    <button type="button" aria-label="About availability modes" aria-describedby="availability-mode-help" className="flex size-8 items-center justify-center rounded-full text-slate-500 transition hover:text-amber-100 focus-visible:outline-2 focus-visible:outline-amber-200">
-                        <Info aria-hidden="true" size={15} />
-                    </button>
-                    <div id="availability-mode-help" role="tooltip" className="pointer-events-none absolute right-0 top-full z-30 hidden w-56 max-w-[calc(100vw-2rem)] rounded-md border border-amber-200/20 bg-[#1c2632] p-2.5 text-[11px] leading-4 text-slate-200 shadow-xl group-hover:block group-focus-within:block">
-                        <p>Global: your availability is shared across groups.</p>
-                        <p className="mt-1">This group: availability is managed independently for this group.</p>
-                    </div>
-                </div>
-            </div>
+    return <>
+        <p className="text-muted"><strong className="text-ink">Global:</strong> your answers are shared with all your groups that use Global.</p>
+        <p className="text-muted"><strong className="text-ink">This group only:</strong> your answers here stay separate. The first time, they start as a copy of your Global answers.</p>
+        <div role="group" aria-label="Availability mode" className="menu">
+            {availabilityModeChoices.map((choice) => (
+                <button key={choice.value} type="button" disabled={updating} aria-pressed={mode === choice.value} onClick={() => onSwitch(choice.value)}>
+                    {choice.label}{mode === choice.value && <Check size={17} aria-hidden="true" />}
+                </button>
+            ))}
         </div>
-        {notice && <p role="status" className="sr-only">{notice}</p>}
-        {error && <p role="alert" className="mt-2 text-[11px] text-rose-200">{error}</p>}
-    </div>;
+        {error && <p role="alert" data-tone="bad" className="message">{error}</p>}
+    </>;
 }

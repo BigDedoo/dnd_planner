@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { KeyRound } from "lucide-react";
 
 import { directInviteUrl } from "@/lib/directInvite";
 import {
@@ -41,46 +40,39 @@ export function OwnerInviteCardView({
     onGenerate, onRevoke, onCopyLink, onCopyCode, onShare, onRetry,
 }: OwnerInviteCardViewProps) {
     const active = status?.active === true;
-    return <section aria-label="Invite players" className="min-w-0 rounded-xl border border-slate-700/80 bg-[#1a232e] p-4 shadow-[0_10px_24px_rgba(0,0,0,0.12)] sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                    <KeyRound size={16} className="shrink-0 text-slate-300" />
-                    <h2 className="text-sm font-bold text-stone-100">Invite players</h2>
-                </div>
-                {!active && !loading && <p className="mt-1 text-xs text-slate-400">Create a reusable invite link for this group.</p>}
-            </div>
-            {active && <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300">Active</span>}
-        </div>
-
-        {loading ? <p className="mt-4 text-xs text-slate-400">Checking invite status…</p> : status ? <>
+    return <div className="grid min-w-0 gap-3">
+        {loading ? <p className="text-muted">Checking invite status…</p> : status ? <>
             {active ? <>
-                <p className="mt-3 text-xs text-slate-300">{inviteUseCountLabel(status.use_count ?? 0)}</p>
-                {status.created_at && <p className="mt-1 text-[11px] text-slate-500">{inviteCreatedLabel(status.created_at)}</p>}
-                {code ? <div className="mt-4 space-y-3">
-                    <label className="block text-[11px] font-semibold text-slate-400">Join code
-                        <input aria-label="Invite code" readOnly value={code} onFocus={(event) => event.currentTarget.select()} className="mt-1 block w-full min-w-0 rounded-md border border-slate-700 bg-[#111820] px-3 py-2 font-mono text-sm font-bold tracking-widest text-stone-100" />
-                    </label>
-                    {url && <label className="block text-[11px] font-semibold text-slate-400">Invite link · select to copy manually
-                        <input aria-label="Invite link to copy manually" readOnly value={url} onFocus={(event) => event.currentTarget.select()} className="mt-1 block w-full min-w-0 rounded-md border border-slate-700 bg-[#111820] px-3 py-2 text-xs text-slate-200" />
-                    </label>}
-                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                        <button type="button" onClick={onCopyLink} disabled={!url} className="min-h-10 rounded-md bg-amber-200 px-3 py-2 text-xs font-bold text-[#201a12] transition hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-100">Copy link</button>
-                        <div className="flex flex-wrap gap-2">
-                            <button type="button" onClick={onCopyCode} className="min-h-10 rounded-md border border-slate-600 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-amber-200">Copy code</button>
-                            {canShare && url && <button type="button" onClick={onShare} className="min-h-10 rounded-md border border-slate-600 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-amber-200">Share</button>}
-                        </div>
-                    </div>
-                </div> : <p className="mt-3 text-xs leading-5 text-slate-400">This invite is still valid, but its code is not stored in a recoverable form. If you no longer have the link, replace it with a new one.</p>}
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-700/70 pt-3">
-                    <button type="button" onClick={onGenerate} disabled={updating} className="min-h-10 rounded-md border border-amber-200/30 bg-amber-200/10 px-3 py-2 text-xs font-bold text-amber-100 transition hover:bg-amber-200/20 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-200">Replace invite</button>
-                    <button type="button" onClick={onRevoke} disabled={updating} className="min-h-10 rounded-md px-3 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-950/40 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-rose-300">Revoke invite</button>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span data-tone="good" className="badge">Active</span>
+                    <span>{inviteUseCountLabel(status.use_count ?? 0)}</span>
+                    {status.created_at && <span className="hint">{inviteCreatedLabel(status.created_at)}</span>}
                 </div>
-            </> : <button type="button" onClick={onGenerate} disabled={updating} className="mt-4 min-h-10 rounded-md bg-amber-200 px-3 py-2 text-xs font-bold text-[#201a12] transition hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-100">Create invite link</button>}
-        </> : <button type="button" onClick={onRetry} className="mt-4 min-h-10 rounded-md border border-slate-600 px-3 py-2 text-xs font-bold text-slate-200">Retry status</button>}
-        {notice && <p role="status" aria-live="polite" className="mt-3 text-xs font-semibold text-emerald-200">{notice}</p>}
-        {error && <p role="alert" className="mt-3 text-xs font-semibold text-rose-200">{error}</p>}
-    </section>;
+                {code ? <>
+                    <label className="field">Join code
+                        <input aria-label="Invite code" readOnly value={code} onFocus={(event) => event.currentTarget.select()} className="input invite-value font-mono font-bold tracking-widest" />
+                    </label>
+                    {url && <label className="field"><span>Invite link <small>(select it to copy it yourself)</small></span>
+                        <input aria-label="Invite link to copy manually" readOnly value={url} onFocus={(event) => event.currentTarget.select()} className="input invite-value" />
+                    </label>}
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={onCopyLink} disabled={!url} className="btn btn-primary">Copy link</button>
+                        <button type="button" onClick={onCopyCode} className="btn">Copy code</button>
+                        {canShare && url && <button type="button" onClick={onShare} className="btn">Share</button>}
+                    </div>
+                </> : <p className="text-muted">This invite is still valid, but its code is not stored in a recoverable form. If you no longer have the link, replace it with a new one.</p>}
+                <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                    <button type="button" onClick={onGenerate} disabled={updating} className="btn">Replace invite</button>
+                    <button type="button" onClick={onRevoke} disabled={updating} className="btn btn-danger">Revoke invite</button>
+                </div>
+            </> : <>
+                <p className="text-muted">Create a link that anyone in your party can use to join this group.</p>
+                <button type="button" onClick={onGenerate} disabled={updating} className="btn btn-primary">Create invite link</button>
+            </>}
+        </> : <button type="button" onClick={onRetry} className="btn">Retry status</button>}
+        {notice && <p role="status" aria-live="polite" data-tone="good" className="message">{notice}</p>}
+        {error && <p role="alert" data-tone="bad" className="message">{error}</p>}
+    </div>;
 }
 
 export function OwnerInviteCard({ groupId, groupName }: { groupId: string; groupName: string }) {
